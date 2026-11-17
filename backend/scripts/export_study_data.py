@@ -66,6 +66,7 @@ def label(pct):
 
 
 def main():
+    from app.scoring.run_spots import spots_out
     from sqlalchemy import create_engine, text
     engine = create_engine(os.environ["DATABASE_URL"])
     with engine.connect() as conn:
@@ -86,7 +87,7 @@ def main():
             print("\nThen export one with: python3 scripts/export_study_data.py --email THEIR_EMAIL --since " + day)
             return
         cols = ('SELECT id, full_name, email, fitness_level, weekly_mileage_avg, usual_pace_min_km, '
-                'address, goal FROM "user" ')
+                'address, goal, priorities, usual_spots, created_at FROM "user" ')
         if NAME:
             users = conn.execute(text(cols + "WHERE full_name ILIKE :n ORDER BY created_at"),
                                  {"n": f"%{NAME}%"}).mappings().all()
@@ -175,8 +176,12 @@ def main():
     injury_text = ", ".join("%s (%s)" % (i["body_part"], i["severity"]) for i in injuries)
     lines = [f"# Study export: {user['full_name']} ({user['email']})", "",
              f"Exported {datetime.now(LA).strftime('%Y-%m-%d %I:%M %p')} (Los Angeles time).", "",
-             f"Profile: {user['fitness_level']}, {user['weekly_mileage_avg']:.0f} km/week, goal {user['goal']}, "
-             f"home {user['address'] or 'not set'}.",
+             f"Profile: {user['fitness_level']}, {user['weekly_mileage_avg']:.0f} mi/week, goal {user['goal']}, "
+             f"home {user['address'] or 'not set'}. Signed up {la_time(user['created_at'])}.",
+             "What matters most (ranked at signup/Settings): "
+             + (" > ".join((user["priorities"] or "").split(",")) if user["priorities"] else "not ranked") + ".",
+             "Usual spots: " + (", ".join(f"{sp['label']} ({'all the time' if sp['often'] else 'sometimes'})"
+                                          for sp in spots_out(user["usual_spots"])) or "none") + ".",
              f"Injuries: {injury_text or 'none'}.", "",
              f"**{len(checkins)} check-ins, {len(picks)} picks shown, {len(runs)} runs logged.**", ""]
     for c in checkins:
