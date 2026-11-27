@@ -1,0 +1,7 @@
+checkin_no,submitted,energy_score,sleep_hours,sleep_quality,sore_body_parts,planned_distance_mi,travel_limit_mi,run_time,run_at,available_minutes,mood,run_intent,hills_pref,surface_preference,wants_scenic,wants_adventure,shape_pref,climb_range,no_laps,quiet_streets,picks_shown
+1,2026-11-18 06:22 PM,2,8.0,2,"left_hip, lower_back, right_hip",2.0,5.0,evening,19:30,,flat,easy,,,False,False,,,False,False,3
+2,2026-11-18 06:30 PM,1,4.0,1,"right_quad, left_quad, right_shin, left_shin, right_knee, left_knee",2.0,2.0,tomorrow_midday,12:00,,stressed,easy,,road,False,False,loop,0_500,False,False,3
+3,2026-11-18 06:36 PM,1,4.0,1,"right_quad, left_quad, right_shin, left_shin, right_knee, left_knee",1.0,2.0,tomorrow_midday,12:00,,stressed,easy,,road,False,False,loop,0_500,False,False,3
+4,2026-11-18 06:37 PM,1,4.0,1,"right_quad, left_quad, right_shin, left_shin, right_knee, left_knee",1.5,2.0,tomorrow_midday,12:00,,stressed,easy,,road,False,False,loop,0_500,False,False,3
+5,2026-11-18 06:40 PM,7,8.0,3,"left_hip, right_hip",2.0,5.0,tomorrow_morning,08:00,,normal,easy,,,False,False,,,False,False,3
+6,2026-11-18 06:45 PM,9,9.0,5,,3.0,2.0,tomorrow_midday,12:00,,pumped,workout,,,False,False,,,False,False,3

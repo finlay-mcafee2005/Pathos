@@ -1,0 +1,6 @@
+checkin_no,submitted,energy_score,sleep_hours,sleep_quality,sore_body_parts,planned_distance_mi,travel_limit_mi,run_time,available_minutes,mood,run_intent,hills_pref,surface_preference,wants_scenic,wants_adventure,shape_pref,climb_range,no_laps,quiet_streets,picks_shown
+1,2026-11-01 07:50 PM,6,7.5,2,"right_hamstring, left_hamstring, left_itband, right_quad, left_quad",4.0,2.0,now,,flat,easy,avoid,,True,False,,,False,False,3
+2,2026-11-01 07:56 PM,6,7.5,2,"right_hamstring, left_hamstring, left_itband, right_quad, left_quad",3.0,2.0,now,,flat,easy,avoid,,True,False,,,False,False,3
+3,2026-11-01 07:58 PM,3,5.5,1,"left_hamstring, right_hamstring, left_calf, right_calf, left_shin, right_shin",8.0,2.0,now,,low,long,,,False,False,,,False,False,3
+4,2026-11-01 08:04 PM,6,7.0,4,"chest, lower_back",5.0,2.0,tomorrow_evening,,good,workout,,,False,False,,,False,True,3
+5,2026-11-01 08:09 PM,10,9.0,5,,5.0,2.0,now,,restless,explore,,,False,True,,,False,False,3

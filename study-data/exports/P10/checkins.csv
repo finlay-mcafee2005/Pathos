@@ -1,0 +1,8 @@
+checkin_no,submitted,energy_score,sleep_hours,sleep_quality,sore_body_parts,planned_distance_mi,travel_limit_mi,run_time,available_minutes,mood,run_intent,hills_pref,surface_preference,wants_scenic,wants_adventure,shape_pref,climb_range,no_laps,quiet_streets,picks_shown
+1,2026-11-03 01:55 PM,8,8.0,4,left_knee,3.0,5.0,evening,,,easy,,,False,False,,,False,False,3
+2,2026-11-03 01:57 PM,8,8.0,4,left_knee,3.0,5.0,evening,,,easy,,,False,False,loop,,False,False,3
+3,2026-11-03 01:58 PM,8,8.0,4,left_knee,3.0,5.0,evening,,,easy,,,False,False,,,False,False,3
+4,2026-11-03 02:01 PM,2,5.5,2,"left_knee, left_quad, right_shin, right_shoulder",3.0,5.0,midday,,flat,workout,,,False,False,,,False,False,3
+5,2026-11-03 02:03 PM,2,5.5,2,"left_knee, left_quad, right_shoulder, right_shin",4.0,5.0,now,,flat,workout,want,,False,False,,,False,False,3
+6,2026-11-03 02:07 PM,6,,3,"obliques, upper_back",5.0,10.0,midday,,low,long,want,trail,True,False,loop,under300,False,False,3
+7,2026-11-03 02:10 PM,10,9.0,5,,5.0,5.0,midday,,restless,long,,trail,True,False,loop,under300,False,False,3

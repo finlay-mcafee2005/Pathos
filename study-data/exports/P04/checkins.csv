@@ -1,0 +1,7 @@
+checkin_no,submitted,energy_score,sleep_hours,sleep_quality,sore_body_parts,planned_distance_mi,travel_limit_mi,run_time,available_minutes,mood,run_intent,hills_pref,surface_preference,wants_scenic,wants_adventure,picks_shown
+1,2026-10-22 02:03 PM,3,9.0,4,upper_back,2.0,2.0,evening,,restless,workout,,,False,False,3
+2,2026-10-22 02:11 PM,2,5.5,2,"left_hamstring, right_hamstring, left_calf, right_calf, upper_back",2.0,2.0,evening,,flat,easy,,,False,False,3
+3,2026-10-22 02:14 PM,7,8.0,4,"left_hamstring, upper_back",3.0,15.0,now,,restless,,,,True,False,3
+4,2026-10-22 02:20 PM,10,9.0,5,,5.0,10.0,evening,,good,long,avoid,,False,False,3
+5,2026-10-22 02:26 PM,5,,3,,,2.0,now,,,,,,False,False,3
+6,2026-10-22 02:28 PM,6,9.0,3,,2.0,2.0,evening,,,,,,False,False,3

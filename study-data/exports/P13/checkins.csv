@@ -1,0 +1,5 @@
+checkin_no,submitted,energy_score,sleep_hours,sleep_quality,sore_body_parts,planned_distance_mi,travel_limit_mi,run_time,available_minutes,mood,run_intent,hills_pref,surface_preference,wants_scenic,wants_adventure,shape_pref,climb_range,no_laps,quiet_streets,picks_shown
+1,2026-11-07 04:52 PM,3,8.5,4,"abs, lower_back, left_quad, right_quad, traps",8.0,2.0,now,,good,easy,,,True,False,,,False,False,3
+2,2026-11-07 05:06 PM,4,5.5,2,"chest, left_shoulder, right_shoulder, left_bicep, right_bicep, traps, right_forearm, left_forearm",8.0,2.0,tomorrow_morning,,low,easy,,,False,False,,,False,False,3
+3,2026-11-07 05:15 PM,7,7.5,3,"glutes, right_hip, left_hip",10.0,2.0,tomorrow_morning,,good,long,,,True,False,,,True,False,3
+4,2026-11-07 05:27 PM,9,9.0,5,,10.0,2.0,tomorrow_morning,,restless,long,,,False,False,,,False,False,3

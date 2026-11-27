@@ -1,0 +1,5 @@
+checkin_no,submitted,energy_score,sleep_hours,sleep_quality,sore_body_parts,planned_distance_mi,travel_limit_mi,run_time,available_minutes,mood,run_intent,hills_pref,surface_preference,wants_scenic,wants_adventure,picks_shown
+1,2026-10-22 10:16 AM,7,9.0,4,"glutes, lower_back, right_hip",6.0,2.0,evening,,restless,easy,,,False,False,3
+2,2026-10-22 10:27 AM,2,5.0,2,"glutes, lower_back, right_hip, left_hip, abs, right_quad, left_quad",4.0,2.0,now,,flat,easy,avoid,,False,False,3
+3,2026-10-22 10:36 AM,6,7.5,4,"lower_back, glutes",8.0,2.0,morning,,good,explore,,,True,True,3
+4,2026-10-22 10:46 AM,10,9.0,5,,8.0,2.0,evening,,good,workout,,,False,False,3

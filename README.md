@@ -14,7 +14,7 @@
 
 Most route apps answer *"where can I run?"* Pathos answers *"where should I run **today**?"*
 
-Each day you do a quick check-in (energy, sleep, mood, sore spots, how far you want to go and how far you'll travel). Pathos then ranks 700+ real routes around Los Angeles, Glendale and Pasadena for that day, and explains why each one fits.
+Each day you do a quick check-in (energy, sleep, mood, sore spots, how far you want to go and how far you'll travel). Pathos then ranks about 1,070 real routes around Los Angeles, Glendale and Pasadena for that day, and explains why each one fits.
 
 ## Features
 
@@ -76,7 +76,7 @@ frontend/
 
 ## Running it locally
 
-**Requirements:** Python 3.10+, Node 18+ and Docker.
+**Requirements:** Python 3.10+, Node.js 20+ with npm, Git and Docker. Python packages are pinned in `backend/requirements.txt` and JavaScript packages in `frontend/package-lock.json`.
 
 **1. Database**
 
@@ -86,29 +86,66 @@ docker run -d --name run-recommender-db -p 5432:5432 \
   postgis/postgis:16-3.4
 ```
 
-**2. Backend**
+**2. Backend and route catalog**
 
 ```bash
 cd backend
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 python scripts/create_tables.py
+docker exec -i run-recommender-db psql -U postgres -d run_recommender < ../data/routes.sql
 uvicorn app.main:app --reload
 ```
 
-The API runs at `http://127.0.0.1:8000`, with interactive docs at `/docs`. Route data is built with the scripts in `backend/scripts/`.
+The load should end with `COPY 1648` (1,070 visible routes plus 578 hidden ones). The API runs at `http://127.0.0.1:8000`, with interactive docs at `/docs`.
 
 **3. Frontend**
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`.
+Open `http://localhost:5173`, sign up with a start address in Northeast Los Angeles, and complete a check-in.
 
-**Optional: turn-by-turn directions.** Run an OSRM server with the foot profile on port 5001, or set `OSRM_URL` to a public one.
+**4. Check the scoring engine (no database needed)**
+
+```bash
+cd backend && python scripts/test_scoring.py
+```
+
+## Optional: turn-by-turn directions (OSRM)
+
+The OpenStreetMap data is about 1.4 GB, so it is not in the repository. To run a local OSRM server on port 5001 with the foot profile:
+
+```bash
+mkdir -p osrm-data && cd osrm-data
+curl -LO https://download.geofabrik.de/north-america/us/california/socal-latest.osm.pbf
+# clip to the area Pathos covers (needs osmium-tool: brew install osmium-tool)
+osmium extract -b -118.49,33.738,-117.669,34.382 socal-latest.osm.pbf -o la.osm.pbf && rm socal-latest.osm.pbf
+docker run --rm -t -v "$PWD:/data" osrm/osrm-backend:v5.27.1 osrm-extract -p /opt/foot.lua /data/la.osm.pbf
+docker run --rm -t -v "$PWD:/data" osrm/osrm-backend:v5.27.1 osrm-contract /data/la.osrm
+docker run -d --name osrm -p 5001:5000 -v "$PWD:/data" osrm/osrm-backend:v5.27.1 osrm-routed --algorithm ch /data/la.osrm
+```
+
+Without a local server, set `OSRM_URL` to a public OSRM foot server.
+
+## Rebuilding the route catalog (optional)
+
+`data/routes.sql` is the exact catalog used in the study, so this is only needed to regenerate it. It needs the `.osm.pbf` file and OSRM server above, plus network access for elevation and canopy data. Run the scripts in `backend/scripts/` from `backend/`, in this order (most have a `--dry-run` flag):
+
+1. **Generate routes:** `generate_routes_from_relations.py` (named trails from OSM route relations), `generate_trail_routes.py`, `generate_road_loops.py` (OSRM road loops), then the park and path generator: `extract_route_network.py`, `generate_park_routes.py`, `generate_more_routes.py`, `generate_green_loops.py`, `generate_long_loops.py`, `load_park_routes.py`.
+2. **Clean the lines:** `clean_route_spurs.py`, `loopify_routes.py`, `straighten_routes.py`, `tidy_ends.py`, `simplify_turns.py` (then again with `--strong`), `find_duplicate_routes.py`, `hide_routes.py`.
+3. **Measure each route:** `update_elevation_dem.py`, `update_elevation_profile.py`, `update_steepness.py`, `update_route_shape.py`, `update_shape_quality.py`, `update_traffic.py`, `update_crossings.py`, `extract_scenic_osm.py` then `update_scenic.py`, `update_shade_canopy.py`, `update_difficulty.py`, `update_starts.py`.
+4. **Hide messy routes:** `hide_messy_routes.py`, `hide_turny_routes.py`.
+5. **Name routes:** `name_routes.py`, `fix_route_names.py`, `name_long_loops.py`, `shorten_route_names.py`, `check_route_names.py`, `fix_green_loop_names.py`.
+
+`generate_real_routes.py`, `generate_routes_from_osm.py`, `update_elevation.py`, `extract_shade_osm.py` and `update_shade.py` are earlier versions kept for reference and are not needed. Because the catalog was built and cleaned over several weeks, a rebuild gives a very similar catalog but not an identical one.
+
+## Study data
+
+Anonymized data from the three rounds of user testing is in [`study-data/`](study-data). `python3 study-data/compute_metrics.py` recomputes the paper's main results table.
 
 ## Configuration
 
