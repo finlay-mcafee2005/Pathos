@@ -24,7 +24,8 @@ is excluded, as in the paper.
   soreness, planned distance, travel limit, run type and options).
 - `exports/Pxx/picks.csv`: the three routes shown for each check-in, with their rank,
   match percentage, distance, climb, surface, shade, scenery and the reasons shown on the card.
-- `compute_metrics.py`: recomputes the paper's main results table from these files.
+- `scenario_checkins.csv`: which exported check-in each rated scenario was. Participants with more than four check-ins refreshed or redid a scenario; the mapping uses the protocol order and each check-in's energy, sleep and soreness.
+- `compute_metrics.py`: recomputes the paper's main results table and the score-validity analysis from these files.
 
 Some participants have more than four check-ins, because they refreshed or redid a
 scenario during the session. If a check-in's picks were refreshed, only the last set
@@ -44,4 +45,4 @@ From the repository root:
 python3 study-data/compute_metrics.py
 ```
 
-It needs only the Python standard library.
+It needs only the Python 3.10+ standard library.

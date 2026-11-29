@@ -62,8 +62,8 @@ for label, rnd in groups.items():
     out = rows[label]
     out["Runners"] = len({r["participant"] for r in rs})
     out["Check-ins"] = len(rs)
-    out["Hit rate@3"] = f"{100 * len(chosen) / len(rs):.0f}%"
-    out["Best-pick rate"] = f"{100 * sum(max(l) >= 4 for l in likes) / len(rs):.0f}%"
+    out["Hit rate@3"] = r2(100 * len(chosen) / len(rs), "1") + "%"
+    out["Best-pick rate"] = r2(100 * sum(max(l) >= 4 for l in likes) / len(rs), "1") + "%"
     out["MRR"] = r2(statistics.mean(1 / c for c in chosen))
     out["MRR random"] = r2(statistics.mean(1 / c for c in (1, 2, 3)))
     out["NDCG@3"] = r2(statistics.mean(ndcg(l) for l in likes))
@@ -81,4 +81,4 @@ for m in metrics:
 print("\nMean fit of the chosen route (1-5), all check-ins:")
 for q in ("fit_overall", "fit_energy_soreness", "fit_preferences", "fit_weather"):
     vals = [float(r[q]) for r in ratings if r[q]]
-    print(f"  {q:22} {statistics.mean(vals):.2f}  (n = {len(vals)})")
+    print(f"  {q:22} {r2(statistics.mean(vals))}  (n = {len(vals)})")

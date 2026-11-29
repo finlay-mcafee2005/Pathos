@@ -1,0 +1,490 @@
+\documentclass[10pt,twocolumn]{article}
+
+% use the oxycomps style file
+\usepackage{oxycomps}
+
+% extra packages used by this paper
+\usepackage{tabularx}
+\usepackage{subcaption}
+\setlength{\emergencystretch}{2em}
+\usepackage{multirow}
+
+% read references.bib for the bibtex data
+\bibliography{references}
+
+% include metadata in the generated pdf file
+\pdfinfo{
+    /Title (Pathos: Running Routes Picked for How You Feel)
+    /Author (Finlay McAfee)
+}
+
+% set the title and author information
+\title{Pathos: Running Routes Picked for How You Feel}
+\author{Finlay McAfee}
+\affiliation{Occidental College}
+\email{fmcafee@oxy.edu}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Most recreational runners choose a route out of habit, by word of mouth, or from a fitness app's map of popular segments, and none of these account for how the runner feels on a given day. This project explores whether a short daily check-in of energy, sleep, soreness, and preferences can make route recommendations feel more personal. It presents Pathos, a web application that scores a catalog of more than 1,000 running routes in Northeast Los Angeles against a runner's daily readiness, the current weather, and their stated preferences, then recommends three distinct routes, each with a short explanation of why it was chosen. The recommender is a transparent, rule-based scoring model rather than a learned one, since the project started with no usage data and runners need to understand why a route was chosen. Pathos was evaluated in three rounds of moderated user testing with 21 runners, each completing four check-in scenarios (84 sets of recommendations), and the model was revised between rounds. Runners rated at least one of the three picks at least 4 out of 5 in 92\% of check-ins, 19 of 21 said the recommendations reflected how they felt that day, and the app scored 87.0 on the System Usability Scale, well above the benchmark of 68. Pathos was less successful at ordering its picks, as the top-ranked route was only modestly more likely to be chosen than a random order would predict, and this advantage shrank as the second and third picks improved, pointing to ranking as the main area for future work.
+\end{abstract}
+
+\section{Introduction and Problem Statement}
+\label{sec:intro}
+
+Millions of people run for their health, yet few tools help them decide what kind of run their body is ready for on a given day. Before testing, I asked each of the 21 runners in this project how they usually pick a route. Seventeen said they mostly repeat a few go-to routes, ten use a general map or planning app such as Google Maps or AllTrails, seven never look routes up at all, and four use Strava's segments and heat maps. None of these sources considers how the runner feels that day. A route that is perfect on a fresh morning can be the wrong choice the day after a hard workout, on four hours of sleep, or with sore calves.
+
+That mismatch matters because running injuries are common. A recent systematic review put the average injury incidence among runners at about 40\%, with the knee, ankle, and lower leg most often affected \cite{kakouris2021}, and a previous injury is the strongest known risk factor for long-distance runners \cite{vanpoppel2021}. Research on training load suggests that injuries come less from hard training itself than from sudden increases in load that the body is not ready for \cite{gabbett2016}, and young athletes who regularly sleep too little have been found to get injured more often \cite{milewski2014}. Tackling a long hill while fatigued, or pounding pavement on sore legs, is the kind of run these findings warn against. Injuries also cost more than missed runs. Among novice runners, a running-related injury was the main reason people stopped running altogether \cite{fokkema2019}, which undoes the health benefits that brought them to running in the first place.
+
+Elite athletes have coaches and monitoring tools to manage this. Recreational runners mostly do not, but they already know how they feel. A systematic review of athlete monitoring found that simple subjective self-reports, such as perceived fatigue, mood, and sleep quality, tracked changes in training load more sensitively and consistently than objective measures like heart rate or blood markers \cite{saw2016}. That suggests a cheap way to personalize recommendations that does not require a watch, which is to ask the runner a few questions and let the answers shape the route.
+
+Existing route tools do not do this. Popular apps are built around distance, elevation, and popularity. Research systems that recommend pleasant or scenic routes model the environment carefully, but they treat the runner's preferences as fixed \cite{quercia2014,hansel2025}. Route choice also has a social side that a recommender cannot ignore. Women runners in particular plan around safety, and interview studies describe women who run alone constantly weighing the enjoyment of a run against feeling vulnerable to male harassment \cite{gubby2024}. A system that pushes people somewhere new has to take that seriously rather than optimizing only for distance and scenery, which is why Pathos lets runners limit their picks to quiet side streets and never labels a route as safe.
+
+This project therefore asks a single question. Given a runner's self-reported state today and their stated preferences, which nearby routes should they run, and how can the system explain its choice? Pathos is a web application that answers this question with a transparent scoring model over a catalog of real routes. The evaluation then tested whether runners found the picks suitable, whether the picks changed sensibly between rough and great days, and whether the app was easy to use. The scope is deliberately local, covering Northeast Los Angeles around Occidental College, so that the route data could be checked by hand and tested with runners who know the area.
+
+\section{Technical Background}
+\label{sec:background}
+
+Pathos draws on ideas from mapping, recommender systems, and user-centered evaluation. This section introduces them in the order a recommendation passes through the system, from map data to a scored and diversified set of routes, and then to the measures used to evaluate it.
+
+\paragraph{Geographic data.} OpenStreetMap (OSM) is a volunteer-built, openly licensed map of the world's roads, paths, parks, and other features.\footnote{\url{https://www.openstreetmap.org}; data \textcopyright{} OpenStreetMap contributors, available under the Open Database License.} Its completeness varies considerably from place to place, since it depends on volunteers \cite{herfort2023}. Routing engines such as OSRM (the Open Source Routing Machine) find the shortest path along the OSM road network between chosen points, called waypoints, fast enough for interactive use \cite{luxen2011}, and spatial databases such as PostGIS store routes as geometric lines that can be searched efficiently, for example to find every route starting within 3~km of a point. In Pathos, OSM provides the trails, roads, and parks, OSRM connects waypoints into road loops, and PostGIS holds the catalog of more than 1,000 routes. Two route attributes recur throughout this paper. A route's climb is the total elevation it gains, and its climb rate is that climb divided by its distance. Climb rate describes how hilly a route feels regardless of its length, which makes it the main way Pathos matches a route's difficulty to the runner's readiness.
+
+\paragraph{Recommender systems.} A recommender system ranks a set of items for a particular user, and in Pathos those items are the routes in the catalog. Recommenders differ mainly in the information they rely on. Collaborative filtering suggests items that similar users have liked, which requires a large history of user ratings. Content-based and knowledge-based recommenders instead compare an item's attributes, such as its distance, climb, and surface, with what the user is looking for, using either learned preferences or explicit rules \cite{cano2017}. Since knowledge-based methods need no usage history, they sidestep the cold-start problem, the difficulty a new system faces before it has any data about its users. Pathos launched with no users and no ratings, so it scores each route with hand-written rules that compare the route's attributes with the runner's request. Each score is a sum of separate components, so every pick can also be explained by the components that moved it most, and such explanations help users understand and trust a recommender \cite{zhang2020}.
+
+\paragraph{Context-aware recommendation.} Most recommenders base their suggestions on what a user generally likes. A context-aware recommender also takes into account the situation in which the recommendation is made, such as the time, the place, the weather, or the user's current state \cite{raza2019}. The most important context in Pathos is the runner's readiness, a single number between 0 (run-down) and 1 (fresh) that combines self-reported energy, sleep, and soreness with recent training load. Relying on self-reports is well supported, since studies of athlete monitoring have found that subjective measures of how athletes feel reflect changes in training load more sensitively than objective measures such as heart rate \cite{saw2016}. Training load itself is kept simple. Sports science often tracks the acute-to-chronic workload ratio, which divides an athlete's training load over the most recent week by their average weekly load over the preceding several weeks, so that a value well above 1 signals a sudden spike \cite{gabbett2016}. Pathos uses a simplified version, comparing the distance a runner has covered in the last seven days with their usual week. The weather at the planned run time adds a second layer of context, and together they set how long and how hilly the ideal route should be.
+
+\paragraph{Diversity and maximal marginal relevance.} A recommender that simply returns its three highest-scoring routes will often return three near-copies of the same run. Greedy re-ranking for diversity \cite{kaminskas2017}, known as maximal marginal relevance (MMR), avoids this by building the list one item at a time. With $S$ the set of items already chosen, each next item is
+\begin{equation}
+i^{*} = \arg\max_{i \notin S} \Big[\, \mathrm{score}(i) - \lambda \max_{j \in S} \mathrm{sim}(i, j) \,\Big],
+\end{equation}
+where $\mathrm{sim}(i,j)$ measures how alike two items are and $\lambda$ controls how strongly similarity is penalized. Pathos applies MMR as its final step, so the three routes a runner sees cover different streets, surfaces, or neighborhoods.
+
+\paragraph{Ranking metrics.} Ranking metrics measure how well a recommender places the best items first. Given a ranked list and the item a user would choose, the reciprocal rank is $1/r$, where $r$ is the chosen item's position, and the mean reciprocal rank (MRR) averages this value over many lists \cite{zangerle2022}. Normalized discounted cumulative gain (NDCG) uses graded ratings rather than a single choice \cite{zangerle2022}. With rating $g_i$ for the item at position $i$,
+\begin{equation}
+\mathrm{DCG@}k = \sum_{i=1}^{k}\frac{2^{g_i}-1}{\log_2(i+1)},
+\end{equation}
+where $k$ is the number of items in the list. The numerator rewards highly rated items, and the logarithm in the denominator discounts each item by its position, so a good item counts for less the lower it appears. $\mathrm{NDCG@}k$ divides this discounted cumulative gain (DCG) by the DCG of the same items sorted from best to worst, so that a perfect ordering scores 1. Both metrics are strongly affected by the number of candidates and by how spread out the ratings are, so they should always be reported alongside a random baseline \cite{valcarce2018}. Section~\ref{sec:metrics} describes how both are applied to the Pathos user tests.
+
+\paragraph{Usability.} The System Usability Scale (SUS) is a standard ten-statement survey of how easy a system is to use. Users rate each statement from 1 (strongly disagree) to 5 (strongly agree), and the statements alternate between favorable and unfavorable so that people cannot agree with everything without reading. The unfavorable ones are reversed and the answers scaled to a score from 0 to 100, with a usual benchmark of 68 and scores in the 80s considered good to excellent \cite{lewis2018}. A meta-analysis found the same benchmark applies to digital health apps \cite{hyzy2022}. Usability matters especially for Pathos, since the check-in has to be completed before every run.
+
+\section{Prior Work}
+\label{sec:prior}
+
+\paragraph{Recommending running routes from map data.} Most running-route recommenders match route attributes to a runner's preferences, and they differ mainly in where those preferences come from. Some learn them from the runner's own history. One mobile recommender ranks routes by combining location, time, content, and community features, and uses a neural network to predict the runner's heart rate on each route \cite{knoch2012}. Another describes each route by its performance features, such as distance and changes in elevation, its surroundings, such as proximity to water or parks, and its type, such as road or trail and whether it returns to its start, then learns which of these a runner favors from their recorded runs \cite{issa2016}. Others work without any history, as for a new user or a visitor to an unfamiliar city. These generate routes directly from map data within the runner's distance and elevation limits and score how enjoyable each route is likely to be, a score shown to match what runners themselves perceive \cite{shreepriya2021}. This second group shaped how Pathos handles new users. Pathos likewise draws on map data instead of other runners' traces, though it builds a fixed catalog from OSM in advance rather than generating routes for each request. Both groups, however, model what a runner generally prefers. None asks how the runner feels on a given day, and the closest any comes is the predicted heart rate in \cite{knoch2012}, an indirect signal of effort rather than a measure of the runner's condition.
+
+\paragraph{The experience of the route.} A second line of research asks what a route is like to travel rather than how well it fits a runner's history. One study had people compare photographs of city streets and judge which looked more beautiful, quiet, and happy, then used those crowdsourced judgments to plan walking routes between two points through the streets rated highest. These routes were only slightly longer than the shortest path, showing that a more enjoyable walk need not cost much extra time \cite{quercia2014}. Later work extends this idea to running, building sensory maps of greenery, sound, and smell and generating routes meant to support a runner's psychological experience \cite{hansel2025}. This work led Pathos to treat surroundings as part of route quality. Each route in its catalog carries measures, drawn from open data, of how much it passes parks and water, how much tree shade it has, and how often it follows busy roads, crosses freeways, or stops at traffic lights. Where these systems treat a better environment as a fixed goal, Pathos weighs it against the runner's condition, so on a rough day a quiet, flat route can outrank a more scenic but hilly one.
+
+\paragraph{Responding to a runner's physical state.} A third body of work, closest to the goal of Pathos, adapts recommendations to the runner's physical state. Recommenders for marathon runners use training histories to predict finish times and recommend race pacing \cite{smyth2022}, showing that recommendations grounded in a runner's physical state are useful and can be explained in terms runners understand. They depend, however, on long training histories from GPS watches. Sports science offers a lighter alternative. Teams routinely gauge whether athletes are ready to train with a few self-reported questions about fatigue, sleep, and soreness \cite{duignan2020}, and these reports track changes in training load more sensitively than objective measures \cite{saw2016}. Wearable approaches, such as adjusting endurance training each day from heart rate variability, have shown only small performance benefits over a fixed plan \cite{duking2021}. In each case, the readiness signal guides how hard to train rather than where to run. Pathos borrows the self-report approach from sports science and applies it to route choice, so it works from a runner's first day and without a wearable.
+
+\paragraph{User-centric evaluation of recommenders.} Deciding whether a system like this works raises a separate question, since offline accuracy metrics show whether a system can predict what a user chose, but not whether people find its recommendations useful or trustworthy. User-centric frameworks address this gap by asking users directly. One widely used framework, ResQue, grounds recommender evaluation in research on technology acceptance and organizes the user experience into four connected layers \cite{pu2011}. The first covers the perceived qualities of the recommendations themselves, such as how accurate, varied, and well explained they seem. These shape the second layer, the user's beliefs about the system, such as how useful and easy to use it is. Those beliefs in turn shape attitudes such as satisfaction and trust, and finally the user's intention to keep using the system. Its questionnaire was validated against survey responses, so its items can be adapted with some confidence, and related work finds that better algorithms improve satisfaction mainly through how users perceive recommendation quality \cite{knijnenburg2012}. Explanations belong to this same picture, since showing users why an item was recommended can increase their trust and help them decide \cite{zhang2020}. This framework shaped the evaluation of Pathos, which concentrates on the first layer. Participants answered fit questions adapted from ResQue's perceived-quality items and completed the SUS to measure ease of use.
+
+\paragraph{Summary.} Prior route recommenders personalize to stable preferences and route quality, while systems that respond to a runner's physical state either need long training histories or recommend training rather than routes. None of the systems reviewed here combines a daily, self-reported readiness check-in with an environment-aware route catalog and explains the result. Bringing these three pieces together is the contribution of this project.
+
+\section{Methods}
+\label{sec:methods}
+
+\subsection{Overview}
+
+Figure~\ref{fig:pipeline} shows how Pathos turns a check-in into three recommended routes. Everything described in this section, including the route catalog, the readiness model, the scoring components, and the selection rules, was designed and implemented for this project. The external pieces are the map data, elevation and canopy data, the routing engine, and the weather service.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/pipeline.pdf}
+\caption{How Pathos turns a check-in into three recommended routes. The catalog is built offline; everything else runs for each check-in.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Building the route catalog}
+
+Pathos recommends from a fixed catalog of pre-built routes rather than generating a new route for each request. Some systems in the literature generate routes on the fly so they can match any requested distance \cite{shreepriya2021}, but when this project tried that early on, the loops often took awkward detours, ran into dead ends, or repeated the same streets, producing routes no runner would choose. A catalog lets every route be cleaned, annotated, and checked once, offline. The trade-off is that distances must then be matched by choosing among existing routes, running a loop more than once, running part of a route out and back, or chaining two routes whose ends are close together.
+
+The routes come from three sources. The first is named trails and paths from OSM, pulled out whole using OSM's route relations, which group the many short segments of a named trail together. The second is road loops built with the OSRM routing engine \cite{luxen2011}. For each of eighteen starting points, Pathos aims for loops of 3, 5, 8, 10, 12, and 16~km. For each length, it draws a circle through the start sized so that going around it would cover about that distance, and places two waypoints evenly around the circle. OSRM then finds a path along real streets from the start through both waypoints and back. Since streets rarely follow a circle, this loop usually comes out longer or shorter than intended, so the circle is enlarged or shrunk and the loop rebuilt until its length is within 10\% of the target. The third is loops around parks and green spaces. An early version of the catalog reached as far as Seal Beach, more than 40~km from campus, which no tester would travel to and which caused errors in location filtering and route chaining. The catalog was therefore narrowed to about 15~km around Eagle Rock, Glassell Park, Highland Park, Glendale, and Pasadena, where testers actually run, and now contains 1,070 routes.
+
+Each route is annotated with the attributes the scoring model uses.
+\begin{itemize}
+\item \textbf{Terrain.} Length, total climb, climb rate, and the grade of the steepest 200~m stretch, from a digital elevation model.
+\item \textbf{Surface.} Pavement, trail, or mixed, from OSM tags.
+\item \textbf{Traffic and interruptions.} The share of the route along busy roads (OSM primary, secondary, and trunk roads), freeway crossings, and traffic signals and side-street crossings per kilometre.
+\item \textbf{Shape.} Sharp turns, meaning changes of heading of more than 60\textdegree{} between stretches at least 20~m long, per kilometre, and a messiness score. The score adds 1.5 points each time the route crosses itself, 1 point for each stretch of 50~m or more that it runs twice beyond the stem of a lollipop, 1 point each time it briefly comes back within 15~m of an earlier stretch, and 0.6 points for each sharp turn per kilometre beyond four. Trails, which wind naturally, are scored only on crossings and repeated stretches. Clean loops, lollipops, and out-and-backs score 0, and routes scoring 2 or more are hidden, which allows a single crossing but removes routes that tangle back on themselves, since testers consistently rejected such shapes.
+\item \textbf{Surroundings.} A scenic share, the fraction of the route within 25--40~m of parks, natural areas, or water, and a shade share from a global tree-canopy-height map \cite{tolan2024}.
+\end{itemize}
+The shade measure was added after it became clear that OSM often fails to map wooded canyons as parks, so a canyon trail could look less scenic than a city block.
+
+\subsection{The daily check-in and readiness}
+
+The check-in asks four short sets of questions. The runner rates their energy from 0 to 10 and picks a headspace, such as ``stressed'' or ``pumped.'' They then enter their hours and quality of sleep and tap any sore muscles on a body map. Finally, they describe the run they want, including a planned distance, how far they are willing to travel to the start, a run type (easy, long, workout, or explore), and optional preferences such as avoiding hills, a surface, scenery, somewhere new, or quiet side streets. At signup, the runner also gives a fitness level, weekly mileage, a goal, and a ranking of seven factors by how much they matter to them (distance, scenery, surface, safety, shape, hills, and location). The check-in is deliberately short, since it has to be filled in before every run. Teams in sport make the same trade-off, favoring brief custom questions for their ease of use even though longer questionnaires have better-established validity \cite{duignan2020}.
+
+The readiness score follows athlete monitoring, where teams often combine short questions about fatigue, sleep, and soreness into one wellness score to judge whether an athlete is ready to train \cite{duignan2020}, and where adjusting each day's training to the athlete's state has left fewer athletes failing to improve \cite{duking2021}. Pathos summarizes the answers about the runner's body in a single score $R$ between 0 (run-down) and 1 (fresh), which decides how demanding the day's route should be. It is built in three steps.
+
+\paragraph{Step 1. Turn each answer into a score from 0 to 1.} Table~\ref{tab:readiness} shows what counts as 0 and 1 for each signal, with values in between scaled linearly. Training load, as defined in Section~\ref{sec:background}, is included only when the runner has logged runs.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{lccc}
+\toprule
+Signal & Scores 0 & Scores 1 & Weight \\
+\midrule
+Energy & 0 of 10 & 10 of 10 & 1.5 \\
+Sleep hours & 4 or fewer & 8 or more & 1.5 \\
+Sleep quality & 1 of 5 & 5 of 5 & 0.5 \\
+Training load & 50\% above usual & usual or less & 0.75 \\
+\bottomrule
+\end{tabular}
+\caption{How each check-in answer is scored for readiness.}
+\label{tab:readiness}
+\end{table}
+
+\paragraph{Step 2. Take a weighted average.} The signal scores $s_i$ are averaged using the weights $w_i$ in Table~\ref{tab:readiness},
+\begin{equation}
+R_0 = \frac{\sum_i w_i\, s_i}{\sum_i w_i},
+\end{equation}
+where any signal the runner did not provide is simply left out.
+
+\paragraph{Step 3. Adjust for soreness and very low energy.} Each sore lower-body area lowers readiness by 0.05, up to four areas. Muscle soreness is one of the items most often used in athlete wellness monitoring \cite{duignan2020}, and it is applied as a separate, flat penalty since soreness is a reason to back off however well a runner slept. In addition, an energy rating of 4 or below caps readiness at $0.25 + 0.05e$, where $e$ is the energy rating. Without this cap, a runner who felt drained but slept well would average out to an ordinary day, and since self-reported fatigue is among the most sensitive signs of how an athlete is responding to training \cite{saw2016}, a very low energy rating is treated as decisive.
+
+For example, one runner reported energy 7 (score 0.70), 7.5 hours of sleep (0.88), and sleep quality 2 of 5 (0.25), with no logged runs. Their weighted average is about 0.71, and three sore leg muscles lower it to about 0.56, a moderately ready day.
+
+The weights were set by hand rather than fitted, since Pathos had no data to learn them from, but each choice follows the literature. Energy gets the most weight because subjective feelings of fatigue track an athlete's training load more sensitively than objective measures do \cite{saw2016}. Sleep hours get equal weight, since habitually short sleep is common among athletes and a night or more of sleep loss reduces athletic performance \cite{walsh2021}. The eight-hour mark at which sleep scores fully reflects evidence that adolescent athletes who averaged less than eight hours a night were 1.7 times more likely to be injured \cite{milewski2014}, although evidence in adults is more limited \cite{dobrosielski2021}. Sleep quality matters as well \cite{walsh2021}, but it gets less weight here because a single self-rating of it is vaguer than a count of hours and largely overlaps with it. Training load also gets less weight, as many runners will not have logged enough runs for it to apply. The remaining cutoffs, such as a week 50\% above normal, are round values chosen to be reasonable rather than estimated.
+
+Readiness is also used when a runner leaves the planned distance blank. Pathos then starts from their typical run, based on their weekly mileage, and scales it with readiness, suggesting about 60\% of that distance on a run-down day and about 125\% on a great one. An ordinary day lands close to their usual distance.
+
+\subsection{Scoring each route}
+
+Every candidate route within the runner's travel limit starts with a base score of 100 and then gains or loses points from about fifty small components. Most are graded rather than all-or-nothing, so a slightly too hilly route loses a few points while a very hilly one loses many. The point values and cutoffs throughout were set by hand and adjusted across the three test rounds, for the reasons given in Section~\ref{sec:alternatives}.
+
+The components are organized around six questions a runner might ask of any route, shown as the six groups in Table~\ref{tab:components}. Is it safe for my body today? Is it what I asked for? Does it suit how I feel? Is it enjoyable to run? Are the conditions right? And is it convenient and new to me? The seven factors runners rank at signup (distance, scenery, surface, safety, shape, hills, and location) map onto these groups, so a runner's ranking strengthens or weakens the components tied to the factors they care about most.
+
+The groups are ordered by a principle set at the start of the project. Safety around soreness and injury comes first, followed by the runner's explicit requests and then their inferred readiness, while route quality, conditions, and history fine-tune the score from there. Very hot weather is the exception, as it can still outweigh an otherwise strong match. Explicit requests rank above inferred readiness, since a runner who says ``avoid hills'' should not be overruled by a model that guesses they could handle one. Several of the rules below were added or refined in response to user testing, and Table~\ref{tab:changes} lists the feedback behind each change.
+
+\begin{table*}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.8cm} X >{\raggedleft\arraybackslash}p{2.2cm}}
+\toprule
+\normalfont Group & What Pathos checks & Points \\
+\midrule
+Safety & Hard pavement under sore or injured joints; uneven trail under sore ankles or calves; surfaces that have left this runner sore before & up to $-50$ \\
+Your request & How close the run comes to the planned distance; the surface, scenery, hills, shape, and run type the runner asked for & $-15$ to $+25$ \\
+Readiness & Climb rate compared with today's ideal (Equation~\ref{eq:ideal}); steep stretches and uneven footing when tired & $-22$ to $+22$ \\
+Route quality & Turns, side dashes, doubling back, and extra laps; busy roads, freeways, and traffic lights; parks, water, and shade & $-14$ to $+8$ \\
+Conditions & Heat, sun, wind, poor air quality, and mud after rain & up to $-25$ \\
+History and location & Distance to the start; somewhere not run recently; the runner's past ratings and usual tastes & $-10$ to $+14$ \\
+\bottomrule
+\end{tabularx}
+\caption{The six groups of scoring components, in order of priority. The last column gives the typical range of points for the main components in each group.}
+\label{tab:components}
+\end{table*}
+
+\paragraph{Soreness and surface.} Following the safety-first ordering, the soreness component carries the largest penalties. Hard pavement is penalized when the runner reports soreness in impact areas such as the shins, knees, or hips, since softer surfaces reduce the impact transmitted to the lower leg \cite{mitchell2023}. Uneven trail is penalized when the ankles or calves are sore, where unstable footing adds strain instead.
+
+\paragraph{Terrain and readiness.} The terrain component is where readiness has the most effect. Climbing is the main way a route's difficulty changes, since running uphill demands far more propulsion and energy than running on the flat, and running downhill relies on braking muscle contractions that are linked to greater fatigue and injury risk \cite{lu2025}. Each check-in therefore defines an ideal climb rate in metres per kilometre,
+\begin{equation}
+\label{eq:ideal}
+c^{*} = \left(5 + 30\,R^{2}\right) \cdot f,
+\end{equation}
+where $f$ is 0.6, 1.0, or 1.4 for beginner, intermediate, and advanced runners. Squaring readiness keeps an ordinary day (readiness around 0.7) well below a fresh one, so average and great days prefer different amounts of climbing. A route earns the most points when its climb rate is close to this ideal. Climbing above the ideal costs more the lower readiness is, while being flatter than ideal on a fresh day costs little. The ideal is also capped for easy runs, for recovery days after a hard effort, and for long runs of about 10 miles or more. A separate term nudges fresh days toward hills and trails and run-down days toward flat, even pavement, and runners who slept badly lose points for uneven trail, where tired legs raise the risk of a fall.
+
+\paragraph{Distance.} The distance component compares a route's effective distance, after any laps, out-and-back sections, or running to and from a start near home, with the target. Routes earn the most points close to the target, and coming up short costs more than running a little long, since runners who received noticeably less than they asked for felt the app had ignored them. A short loop can be repeated at most twice, with a penalty for each extra lap, and for long targets that no single route reaches, two routes whose ends are within about a kilometre are chained into one run.
+
+\paragraph{Weather.} Conditions at the planned run time come from the Open-Meteo forecast and air-quality service.\footnote{\url{https://open-meteo.com}} Heat is the most important of these, since hot conditions consistently slow endurance runners \cite{gasparetto2020}. Heat both shortens the target distance, by up to 30\% at a ``feels like'' temperature of 98\textdegree{}F, and penalizes long, hilly, exposed routes, with shaded routes taking 60\% less of that penalty. Poor air quality, strong wind, very high UV, and recent rain (which leaves trails muddy) add smaller penalties.
+
+\paragraph{History and priorities.} When a runner has logged runs, Pathos learns a few simple tastes from them, such as how hilly and how long their runs tend to be and which surfaces they rate highly, and blends these into the ideal climb rate and distance. Routes not run in the last 30 days get a small novelty bonus, which is larger on great days. The runner's signup ranking multiplies the components related to each factor, from 1.5 for their first priority down to 0.7 for their last, so a runner who ranks safety first sees busy roads penalized more heavily than one who ranks it last.
+
+\paragraph{Match percentage.} Each card also shows a match percentage, which compares a route's score with the best score possible for that check-in. The maximum grows with each option the runner selects, so a simple check-in is not marked down for leaving options unticked.
+
+\subsection{Hard limits, diversity and explanations}
+
+Some preferences should be limits rather than trade-offs, so after scoring, routes that break a hard limit are dropped. These limits cover the runner's fitness level, ``avoid hills,'' a stricter climb limit on rough days, an optional climb range, loop or out-and-back shape, ``quiet side streets only,'' unsafe crossings, the time available, and distances far from the target. Each filter applies only if enough routes survive it, so the runner always sees three options, and in a thin area Pathos shows the closest alternatives and says why.
+
+The final three are chosen with maximal marginal relevance, a greedy diversity re-ranking \cite{kaminskas2017}. Each next pick is the route with the best score after a penalty of up to 10 points for its similarity to the picks already chosen. Two routes count as similar when they share many of the same streets, the same surface, a nearly identical length, or a nearby start. Picks that mostly repeat an earlier pick's streets are excluded unless nothing else is left, and routes shown for another check-in in the last few days are lightly penalized.
+
+Each pick shows the reasons generated by the components that contributed most, positive and negative, under the heading ``Why this route.'' Reasons are phrased in terms of the check-in rather than the score, so the runner can see the trade-offs \cite{zhang2020}.
+
+\subsection{A worked example}
+
+One round-3 participant, an intermediate runner who had not logged any runs, completed a rough-day check-in with energy 2 of 10, 5.5 hours of poor sleep, and soreness in the glutes, hips, hamstrings, and knees. She asked for 5 miles, no more than 2 miles from home, somewhere new, no laps, and to avoid hills. Her readiness came out close to 0, so the ideal climb rate was nearly flat, and ``avoid hills'' dropped every route climbing more than 15~m/km. The top pick was a 2.2-mile loop with 154~ft of climb, starting close enough to her home that Pathos counted the run there and back, which brought the whole run close to her 5 miles. Its card listed the following reasons.
+\begin{quote}\small
+Pavement is harder on your sore hip; Somewhere new, like you asked; Close match to your planned distance; Gentle, flat route for a rough day; Flat, like you asked; Quiet streets and paths, away from traffic; Few turns, so it's easy to follow; A big, open loop with no doubling back; A route you've never run.
+\end{quote}
+The first reason is a negative one. All three picks near her home were paved, so the app said so rather than hiding the trade-off. She rated this pick 5 of 5 and chose it.
+
+\subsection{Iterative design across three test rounds}
+
+The scoring model was revised after each round of user testing, and Table~\ref{tab:changes} lists the main changes and the feedback behind them. Keeping the rounds separate lets the results show whether each change helped.
+
+\begin{table*}[t]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|>{\hsize=.9\hsize}X|>{\hsize=1.1\hsize}X|}
+\hline
+\textbf{What testers reported} & \textbf{How the model changed} \\
+\hline
+\multicolumn{2}{|l|}{\textit{After round 1 (5 runners)}} \\
+\hline
+$\bullet$ Routes run as 2--3 laps were rated 1--2 out of 5 & $\bullet$ Laps capped at two and penalized \\
+$\bullet$ ``Avoid hills'' still returned 430--830~ft of climb & $\bullet$ ``Avoid hills'' made a hard limit \\
+$\bullet$ A 14-mile great-day run had 3,000--4,000~ft of climb & $\bullet$ Climb caps added for long runs \\
+$\bullet$ Routes ran along busy roads and across freeways & $\bullet$ Busy-road, freeway and downtown penalties; new quiet-streets option \\
+$\bullet$ Routes took awkward detours and zigzags & $\bullet$ Side-dash and turn penalties added \\
+$\bullet$ Picks were 20\% shorter than planned & $\bullet$ Tighter distance tolerance, with short runs penalized more \\
+\hline
+\multicolumn{2}{|l|}{\textit{After round 2 (10 runners)}} \\
+\hline
+$\bullet$ Rough-day picks were still moderately hilly & $\bullet$ Rough-day climb limit; readiness has a stronger effect on terrain \\
+$\bullet$ Rough and great days returned many of the same routes & $\bullet$ Great days favor somewhere new \\
+$\bullet$ One set contained look-alike routes & $\bullet$ Look-alike routes excluded; recently shown routes penalized \\
+$\bullet$ Too many turns to memorize; side dashes on long loops & $\bullet$ Heavier turn and side-dash penalties \\
+$\bullet$ Runners differed in what mattered most; some valued surface or scenery over the exact distance the model weighted heavily & $\bullet$ Runners rank what matters most to them at signup \\
+\hline
+\multicolumn{2}{|l|}{\textit{After round 3 (6 runners)}} \\
+\hline
+$\bullet$ Long runs overshot the planned distance & \multirow{3}{=}{Not yet addressed (future work)} \\
+$\bullet$ Occasional hilly picks & \\
+$\bullet$ Concerns about safety and lighting at night & \\
+\hline
+\end{tabularx}
+\caption{Main changes to the scoring model between test rounds.}
+\label{tab:changes}
+\end{table*}
+
+\subsection{Alternatives considered}
+\label{sec:alternatives}
+
+The most important design decision was to use a rules-based model instead of a learned one. Collaborative filtering and neural rankers need many users with logged runs and ratings \cite{cano2017,knoch2012}. Pathos started with none, and a study of 21 people over a semester could never supply enough data to train one. Testers also repeatedly said that seeing the reasons behind each pick built their trust. The trade-off is that every weight was set by hand and tuned by testing, which is slow and does not guarantee that the weights suit runners unlike those in the study.
+
+This project also considered importing routes and activity data from Strava. It was ruled out because Strava's API agreement restricts how third-party apps may use, display, and analyze its data, including in AI applications,\footnote{\url{https://www.strava.com/legal/api}} and because building on another company's data would make the catalog depend on that company's terms.
+
+A third alternative was to measure readiness with a wearable, for example from heart rate variability. This was rejected because many recreational runners do not own such a device and the evidence does not favor it, as self-reports track training load at least as well as objective measures \cite{saw2016} and training adjusted by heart rate variability has shown only a small, non-significant benefit \cite{duking2021}.
+
+\section{Evaluation Metrics}
+\label{sec:metrics}
+
+\subsection{Study design}
+
+I evaluated Pathos in three rounds of moderated, in-person user tests, held October 20--23, November 1--12, and November 16--18, 2026, with 5, 10, and 6 runners respectively, for 21 in total. A pilot session with my advisor before round 1 was excluded. Participants were recruited through Occidental College, its track and cross-country teams, and word of mouth. Five described themselves as just starting, eight as regular runners, and eight as seasoned, and their goals were staying in shape (13), training for a race (5), and getting in shape (3). All participants agreed to take part and to have their check-ins recorded and analyzed without their names.
+
+Every session followed the same protocol. After a short interview about how they currently choose routes, each participant created an account and completed four check-in scenarios on their own phone or a laptop.
+\begin{enumerate}
+\item \textbf{Real day.} Their actual state that day.
+\item \textbf{Rough day.} Energy below 4 of 10, a low or stressed headspace, under six hours of poor sleep, and four or more sore body parts.
+\item \textbf{Average day.} Energy of 5 to 7, about seven hours of fair sleep, and two to four sore areas.
+\item \textbf{Great day.} Energy of 9 or 10, nine hours of excellent sleep, and no soreness.
+\end{enumerate}
+For each scenario, the participant rated how likely they would be to run each of the three picks on a scale of 1 to 5, said which one they would choose, and answered four questions about how well the chosen route fit them. After a tour of the rest of the app, they answered eight open questions, including whether the app understood their state, whether the picks changed as expected between rough and great days, how it compared with their usual method, what would build their trust, and whether they would use it regularly. Each session ended with the SUS.
+
+Ratings were recorded from session notes, and the app's export of each check-in and the picks shown was saved for every participant (Appendix~\ref{sec:replication}).
+
+\subsection{Metrics}
+
+Each metric below answers one question about Pathos using the data collected in these sessions.
+
+\paragraph{Acceptance.} Did the three picks include a route the runner would actually run? Since Pathos always shows exactly three routes, the practical question for a runner is whether the set contains something worth running, rather than how any single route ranks. Hit rate@3, a standard top-$k$ measure in recommender evaluation \cite{zangerle2022}, is the share of check-ins in which the participant chose any of the three picks. Since the protocol asked participants to name a choice in every scenario, this measure mainly confirms that no set was rejected outright. The best-pick rate sets the more informative bar, counting only check-ins in which at least one pick was rated at least 4 out of 5 for how likely the runner was to run it.
+
+\paragraph{Ranking quality.} Did Pathos put the best route first? Mean reciprocal rank (MRR) and NDCG@3 \cite{zangerle2022} are based, respectively, on the position of the route the runner chose and on the runner's likelihood ratings for all three picks. Together they test whether the model's order, and not just its set of three, matches the runner. With only three items, even a random order scores well, so each metric is reported next to a random baseline \cite{valcarce2018}. For MRR this is a fixed $(1 + \tfrac12 + \tfrac13)/3 \approx 0.61$, since a chosen route is equally likely to land in any position. For NDCG@3 it depends on the ratings themselves, so it is computed for each check-in as the average NDCG@3 over all six orderings of that participant's three ratings, then averaged across check-ins. When ratings are close together, as with 5, 5, and 4, almost any order scores well and the baseline is high (0.94), while widely spread ratings such as 5, 2, and 1 give a lower one (0.74).
+
+\paragraph{Score validity.} Does a higher score mean a route runners prefer? Each card shows a match percentage that summarizes the route's score, so routes with higher percentages should be the ones runners are more likely to run. This is measured with the Pearson correlation coefficient $r$ between each route's match percentage and its likelihood rating. The coefficient ranges from $-1$ to $1$, where 0 means no linear relationship and 1 means the two rise together perfectly. It is computed within each check-in, by subtracting the check-in's average percentage and average rating before pooling, so that only the three routes shown together are compared and differences between scenarios, such as great days scoring higher overall, cannot inflate it. As a simpler check, each pair of routes from the same check-in is also counted as ordered the same way by the percentage and the runner, the opposite way, or tied. This analysis covers the 60 routes shown in round 1.
+
+\paragraph{Perceived fit.} Did the chosen route suit the runner? The four fit questions, adapted from the ResQue framework \cite{pu2011}, asked participants to rate from 1 to 5 how well the route fit (1) their needs that day, (2) their energy, soreness, and training load, (3) their preferences for distance, terrain, scenery, and location, and (4) the weather. User-centric evaluation treats perceptions like these as a better guide to whether people value recommendations than offline accuracy alone \cite{knijnenburg2012}. The second question is the most direct test of the project's goal, so it is reported for each scenario and round.
+
+\paragraph{Responsiveness.} Did the picks change with how the runner felt? A context-aware recommender should adapt its suggestions to the context \cite{raza2019}, so rough-day and great-day picks should differ. For each participant, the analysis counts how many routes the rough-day and great-day sets share and compares their average climb and climb rate. If readiness works as intended, rough-day sets should share few routes with great-day sets and climb noticeably less.
+
+\paragraph{Usability and themes.} Was the app easy to use, and what did runners make of it? SUS scores are compared with the benchmark of 68 \cite{lewis2018,hyzy2022}. For the eight open questions, I grouped each participant's answers into recurring themes and report how many of the 21 raised each one.
+
+\subsection{Metrics not used}
+
+Recommenders are often evaluated offline by hiding part of each user's history and checking whether the system recovers it \cite{zangerle2022}. Precision at $k$ is the share of the top $k$ recommendations the user actually chose, recall at $k$ is the share of the user's choices that appear in the top $k$, and rating error is the gap between predicted and actual ratings. All three require a record of the routes each runner has run or rated, and Pathos launched without users, so the few runs logged during testing were too few to hold any out.
+
+Behavioral outcomes, such as how many recommended routes people ran, how long they kept using the app, or injury rates, would be the strongest evidence for the project's goal, but they require weeks of real use and far more participants than a one-semester project allows. A controlled A/B comparison was also considered, in which participants would rate a second set of routes for each check-in, chosen by a simple baseline that ignores how the runner feels, such as the closest routes of about the right length. It was set aside because doubling the twelve ratings in each session would have added fatigue and made later ratings less reliable. Pathos is instead compared with a practical baseline, the way runners already choose routes. Each participant described their usual method at the start of the session and was asked at the end how Pathos compared, which, together with the random-order baselines and the rough-day and great-day comparison, shows both how well Pathos ranks routes and whether the check-in changes what it recommends.
+
+\section{Results and Discussion}
+\label{sec:results}
+
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+ & R1 & R2 & R3 & All \\
+\midrule
+Runners & 5 & 10 & 6 & 21 \\
+Check-ins & 20 & 40 & 24 & 84 \\
+Hit rate@3 & 100\% & 100\% & 100\% & 100\% \\
+Best-pick rate & 85\% & 93\% & 96\% & 92\% \\
+MRR (random 0.61) & 0.74 & 0.72 & 0.63 & 0.70 \\
+NDCG@3 (random 0.88) & 0.92 & 0.92 & 0.89 & 0.91 \\
+SUS mean & 90.0 & 86.0 & 86.3 & 87.0 \\
+SUS SD & 8.8 & 8.8 & 7.5 & 8.2 \\
+\midrule
+Shared routes & 0/15 & 5/27 & 1/18 & 6/60 \\
+Climb (ft) & 64/918 & 140/531 & 154/463 & --- \\
+\bottomrule
+\end{tabular}
+\caption{Main results by round. Hit rate@3 is 100\% by design, since participants named a choice in every scenario. Random baselines are the expected values over every ordering of the same three ratings, pooled across rounds. The last two rows compare rough-day with great-day picks, giving the routes the two sets shared and their average climb on rough and great days.}
+\label{tab:results}
+\end{table}
+
+\subsection{Did the picks contain something runners would run?}
+
+Almost always. In 92\% of check-ins, at least one pick was rated at least 4 out of 5, and that share climbed each round, from 85\% to 93\% to 96\% (Table~\ref{tab:results}). The routes runners chose also averaged close to 4.5 out of 5 on all four fit questions. Whatever else Pathos gets wrong, a runner who opens it can reliably expect a route worth running.
+
+The steady gains track the fixes in Table~\ref{tab:changes}. In round 1, the lowest ratings went to routes padded with repeated laps and to long runs that climbed thousands of feet, including the lowest score in the study, a 1 out of 5 for a 14-mile great-day run. After laps were capped and long runs given a climb ceiling, neither complaint returned. The fixes likely explain the improvement, though each round had different participants and the samples are too small for a statistical test.
+
+The few misses were not spread evenly. All seven check-ins without a pick rated at least 4 out of 5 fell on extreme days, five on great days and two on rough days, while every real-day and average-day check-in had at least one strong pick. Pathos handles ordinary days well and struggles where a fixed catalog has the fewest routes that are long and hilly, or short and flat, enough to match the request.
+
+\subsection{Did the ordering of the three picks match runners' preferences?}
+
+Only partly. Pathos proved better at assembling a good set of three than at deciding which route belonged first. Both ranking metrics sat only modestly above what a random ordering of the same three routes would achieve, with an MRR of 0.70 against 0.61 and an NDCG@3 of 0.91 against 0.88, and runners chose the top pick less often as testing went on, in 11 of 20 check-ins in round 1 but only 8 of 24 in round 3. The top pick was still the most common choice, chosen in 40 of 84 check-ins (48\%) against the 33\% a random order would give, but by round 3 runners chose the second pick more often than the first (10 against 8). Ordering was also weakest on average days, with an MRR of 0.63 against 0.76 on real days.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/likelihood_by_rank.pdf}
+\caption{Mean likelihood-to-run rating (1--5) of the route in each position, by round. The first pick held steady while the second and third improved.}
+\label{fig:rank}
+\end{figure}
+
+Figure~\ref{fig:rank} shows why. The top pick's rating held steady at about 3.9 in every round, while the second and third picks improved, so the ordering did not get worse so much as the alternatives got better. Three factors likely contributed. The diversity rules added after round 2 made the picks more distinct, leaving runners to choose among different but reasonable options for reasons the model cannot see, such as a familiar neighborhood or a shape that is easy to remember. Ratings also clustered between 3 and 5, leaving little room for any ordering to beat chance \cite{valcarce2018}. Finally, trade-offs may be harder to judge in a hypothetical scenario than on a real day. The match percentage shown on each card told a similar story. In round 1, its correlation with runners' likelihood ratings within each check-in was $r = 0.24$, a weak positive relationship. A route with a higher match percentage was only slightly more likely to be rated above the routes shown with it, and when two routes from the same check-in were compared, the match percentage ordered them the same way as the runner 25 times and the opposite way 21 times, with 14 ties, little better than a coin flip. The score works well for selecting a strong set of routes, but its percentage should not be presented to runners as a precise ranking.
+
+\subsection{Did the picks respond to how runners felt?}
+
+Clearly, yes. In every round, the rough-day and great-day sets rarely shared a route, and the average climb of the picks rose several-fold from one to the other (Table~\ref{tab:results}). Seventeen of the 21 runners said the picks shifted the way they expected.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fit_by_scenario.pdf}
+\caption{How well the chosen route fit the runner's energy and soreness (1--5), by scenario and round.}
+\label{fig:fit}
+\end{figure}
+
+Figure~\ref{fig:fit} traces how each round of fixes moved the weak point. In round 1, great days scored lowest (4.0), as fresh runners asking for long runs were sent up thousands of feet of climbing. Once long-run climb caps were added, great-day fit rose to 4.8 and stayed there. Round 2 then exposed rough days instead (4.2), when even the gentlest picks were moderately hilly, and the rough-day climb limit lifted them back to 4.5 in round 3. Average days slipped to 4.0 in round 3, largely because some picks missed the requested distance by about a mile.
+
+Not all of the extra climbing on great days reflects readiness, since many runners also asked for longer runs on those days. In round 3, rough-day and great-day picks climbed at nearly the same rate per mile, so the longer routes account for most of the difference. Holding the run request fixed across scenarios would isolate the effect of readiness, but the flexible protocol was kept so that runners could ask for the runs they would actually choose.
+
+\subsection{Usability and what runners said}
+
+Runners found Pathos easy to use. The mean SUS score was 87.0, and every one of the 21 participants scored above the benchmark of 68 \cite{hyzy2022}. Ease of use was the highest-rated statement, while wanting to use the system frequently was the lowest of the positive ones, a gap the interviews help explain, as many runners said they would use Pathos regularly only once it synced with their watch.
+
+The interviews were similarly positive. Nearly every runner said the picks understood their day (19 of 21) and that they would use the app regularly (19 of 21), and most said it beat how they usually find routes (17 of 21). The most common complaint, raised by 13 of 21, concerned route shape, meaning laps, out-and-back side dashes, and too many turns. Shape improved after every round yet never stopped coming up, making it the most persistent problem in the study. Twelve of 21 runners also said ratings from other runners would help them trust a route they had never run.
+
+Round 3 revealed where weighted scores fall short. Some picks far overshot long-run distances and were rated 1. Two runners added that at night, lighting and the presence of other people matter more to them than avoiding busy roads, the opposite of what the traffic penalties assume. Safety preferences, in other words, depend on the time of day and on the runner, not just on the route.
+
+\subsection{Limitations}
+
+The sample is small and unrepresentative, with 21 runners, mostly Occidental students and several on the track team, all in one part of Los Angeles. Small moderated studies are good at finding usability problems \cite{alroobaea2014}, but they cannot support statistical claims about runners in general. Ratings were given in the presence of the developer, which likely inflates them. The scenarios were hypothetical, so participants rated routes they imagined running rather than ones they ran. Each round used a different version of the model and different people, so round-to-round changes mix the effect of the fixes with differences between participants. Finally, the evaluation measures perceived fit, not outcomes, so it does not show that following Pathos reduces injuries or helps people run more often.
+
+\subsection{Connection to the project's goals}
+
+The project set out to test whether a short daily check-in could make route recommendations feel more personal. The results support that claim in the ways that matter to runners. Almost every set contained a route they would run, the picks changed visibly with their state, they felt understood, and they found the app easy to use. The results do not yet show that the scoring model orders routes well, and round 3 showed that some preferences, such as distance limits, need to be firm constraints rather than weighted scores.
+
+\subsection{Future work}
+
+Three directions follow most directly from the study. The first is coverage. Pathos works only in Northeast Los Angeles, yet two runners said it would be most useful somewhere unfamiliar, such as when traveling or after moving to a new city, where they do not already know where to run. Extending the catalog to other cities would serve that need, although it would also meet the uneven map coverage discussed in Section~\ref{sec:ethics}.
+
+The second is a social layer. Twelve of 21 runners said ratings from other runners would help them trust a route, and some wanted to see where their friends run. A community layer could show how other runners rated each recommended route, offer written reviews from trusted users, and let runners follow friends and see the routes they run. These ratings would also give Pathos the data it lacks today to learn its weights instead of setting them by hand.
+
+The third is route quality and shape, the most persistent issue in testing. Each round reduced laps, side dashes, and extra turns, but runners still raised shape more than any other problem. Continued cleaning of the catalog, stronger rules favoring simple loops that are easy to remember, and a firm cap on how far a pick may exceed the requested distance would address the complaints that most often decided whether a runner chose a route.
+
+\section{Ethical Considerations}
+\label{sec:ethics}
+
+\paragraph{Location and health data.} Pathos stores where a runner starts, which for most people is their home, and many recommended routes begin there. A participant in the first round of testing raised this concern directly, pointing out that platforms such as Strava let runners hide the start and end of their runs for exactly this reason. Even those protections are imperfect, as the privacy zones fitness apps offer can be defeated to reveal the hidden location for up to 85\% of zones with a 200~m radius \cite{dhondt2022}. The check-in adds a second kind of sensitive data, recording a runner's sleep, soreness, and injuries day after day. Pathos does not publish users' routes or check-ins, stores passwords only in hashed form, lets runners start from somewhere other than home, and lets them delete their account along with all of its data. A public release would also need clear consent for storing health-related answers and, for any community feature, protections such as hiding the first and last part of shared routes.
+
+\paragraph{Safety and who the system serves.} Women runners describe constantly negotiating their safety against the risk of harassment while they run \cite{gubby2024}. A recommender that sends people to unfamiliar places can expose them to that risk, and the round-3 feedback showed that what feels safe depends on the person and the time of day. One of the harder decisions in this project was therefore not to label any route as ``safe,'' since the data cannot support that claim and a false label would be worse than none. Testers suggested sharing other runners' experiences of a route at night as information, without filtering routes by gender, and that is the direction this project would take. More broadly, the weights were tuned on 21 mostly young, fit college runners, and recommenders tuned on one group can serve other groups worse \cite{ekstrand2022}. Older or slower runners, disabled runners, or people running with strollers may find the ``easy'' picks far from easy, and a fairer version would need to be tested with them directly.
+
+\paragraph{Health claims.} Pathos adjusts routes to soreness and readiness, which could be read as medical advice. It is not, and the app should never claim that a route prevents injury. Even the surface rule rests on evidence about impact forces, not on proof that softer surfaces lead to fewer injuries \cite{mitchell2023}. A runner who reports an injury is steered toward gentler surfaces, but the system cannot diagnose anything, and it should keep telling users to rest or see a professional rather than suggesting they can run through pain.
+
+\paragraph{Local inequity.} The catalog is built from OpenStreetMap, whose detail varies by neighborhood and whose contributors are overwhelmingly men \cite{herfort2023,gardner2020}. Park access is also unequal, as low-income neighborhoods and communities of color tend to have less park acreage and lower-quality parks \cite{rigolon2016}. The score rewards parks, shade, and quiet streets, so it will tend to rate routes in wealthier, greener areas higher. That could steer runners away from their own neighborhoods, or concentrate runners in a few already-popular places. Coverage is also limited to Northeast Los Angeles, which the signup screen states, so a runner elsewhere would get poor recommendations.
+
+\paragraph{Global inequity.} The same imbalance appears at a global scale. OpenStreetMap building data is more than 80\% complete in cities holding only 16\% of the world's urban population, and less than 20\% complete in cities holding nearly half of it \cite{herfort2023}. A version of Pathos built for another city would therefore work best where the map is already richest, which mostly means wealthy cities in Europe and North America, and worst in the places with the least data. The app also assumes a smartphone, an English interface, and reliable weather and air-quality forecasts. Any expansion should measure route quality and coverage for each neighborhood and city rather than assuming the map is complete.
+
+\paragraph{Research ethics.} All participants agreed to take part, and the study data released with this paper (Appendix~\ref{sec:replication}) identifies participants by number rather than by name or email address.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Runners usually choose routes by habit or by distance, with little regard for how they feel on the day. Pathos tests whether a short daily check-in can change that. It turns answers about energy, sleep, and soreness into a readiness score and uses that score to weigh about fifty route features across a catalog of more than a thousand routes in Northeast Los Angeles. In three rounds of testing with 21 runners, 92\% of check-ins included a pick rated at least 4 out of 5, the picks shifted visibly between rough and great days, and every participant rated the app's usability above the SUS benchmark. The ordering of the three picks matched runners' preferences only partly, and the results rest on a small, local sample rating hypothetical scenarios. Still, they suggest that how a runner feels is a useful and practical signal for route recommendation. With wider coverage, community ratings, and continued work on route shape, Pathos could move from recommending routes that feel right to showing whether they help people run more consistently and stay healthy.
+
+\section*{Acknowledgments}
+Thank you to Professor Hector Camarillo Abad for his guidance throughout this project, to the Occidental College Computer Science Department for its support, and to the 21 runners who generously gave their time and feedback in the user studies.
+
+\printbibliography
+
+\appendix
+\sloppy
+
+\section{Replication Instructions}
+\label{sec:replication}
+
+All code, the route catalog, and the anonymized study data are in the GitHub repository \url{https://github.com/finlay-mcafee2005/Pathos}. The deployed app is at \url{https://pathosrun.com}.
+
+\paragraph{Requirements.} Python 3.10 or newer, Node.js 20 or newer with npm, Git, and Docker. Python package versions are pinned in \texttt{backend/requirements.txt} and JavaScript versions in \texttt{frontend/package-lock.json}. The database runs in the \texttt{postgis/postgis:16-3.4} Docker image, and turn-by-turn directions optionally use the \texttt{osrm/osrm-backend:v5.27.1} image.
+
+\paragraph{1. Clone the repository and start the database.}
+\begin{verbatim}
+git clone https://github.com/
+  finlay-mcafee2005/Pathos.git
+cd Pathos
+docker run -d \
+  --name run-recommender-db \
+  -p 5432:5432 \
+  -e POSTGRES_PASSWORD=devpassword \
+  -e POSTGRES_DB=run_recommender \
+  postgis/postgis:16-3.4
+\end{verbatim}
+(The repository URL is one line.)
+
+\paragraph{2. Set up the backend and load the routes.}
+\begin{verbatim}
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python scripts/create_tables.py
+docker exec -i run-recommender-db \
+  psql -U postgres -d run_recommender \
+  < ../data/routes.sql
+uvicorn app.main:app --reload
+\end{verbatim}
+The load should end with \texttt{COPY 1648}, the 1,070 routes used in the study plus 578 hidden ones. The API runs at \texttt{http://127.0.0.1:8000}, with interactive documentation at \texttt{/docs}. To rebuild the catalog from scratch instead, follow the script order in the README's ``Rebuilding the route catalog'' section, which needs the map data from step 4.
+
+\paragraph{3. Start the frontend.} In a second terminal, from the repository root:
+\begin{verbatim}
+cd frontend
+npm ci
+npm run dev
+\end{verbatim}
+Open \texttt{http://localhost:5173}, create an account with a start address in Northeast Los Angeles, and complete a check-in.
+
+\paragraph{4. Optional: directions.} The OpenStreetMap data is about 1.4~GB and is not in the repository. The README's OSRM section gives the commands to download the Southern California extract from Geofabrik, clip it to the study area, and build and run an OSRM server with the foot profile on port 5001. Alternatively, set the \texttt{OSRM\_URL} environment variable to another OSRM server. The other settings, \texttt{DATABASE\_URL}, \texttt{AUTH\_SECRET}, and \texttt{FRONTEND\_ORIGINS}, are described in the README.
+
+\paragraph{5. Check the scoring model without a database.} From \texttt{backend/}, run \texttt{python scripts/test\_scoring.py}.
+
+\paragraph{6. Study data.} The folder \texttt{study-data/} holds the anonymized data from all three test rounds. \texttt{ratings.csv} has each participant's likelihood ratings, choice, and fit answers for every scenario, \texttt{sus.csv} has the SUS responses, and \texttt{exports/} has each participant's check-ins and the picks they were shown. From the repository root, \texttt{python3 study-data/compute\_metrics.py} recomputes Table~\ref{tab:results} using only the Python standard library.
+
+\section{Code Architecture Overview}
+\label{sec:architecture}
+
+Pathos is a single-page web app with a separate API and database (Figure~\ref{fig:arch}). The frontend is written in TypeScript with React and Vite and draws maps with Leaflet. The backend is a Python API built with FastAPI, using SQLModel for database models. Routes are stored in PostgreSQL with the PostGIS extension, so spatial queries such as ``routes starting within this many kilometres'' run inside the database. Weather and air quality come from Open-Meteo, and directions from an OSRM server. In production, the frontend is hosted on Vercel, the API on Render, and the database on Supabase, chosen because they have free tiers and deploy directly from GitHub.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/architecture.pdf}
+\caption{Code organization. The scoring package has no web or database code, so it can be tested and changed on its own.}
+\label{fig:arch}
+\end{figure*}
+
+\paragraph{Frontend.} \texttt{frontend/src/pages/} has one component per screen: sign-up, check-in, recommendations, the turn-by-turn follow view, run log, stats, run clubs, and running together. \texttt{frontend/src/components/} holds shared pieces such as the tappable body map, the elevation profile, and the navigation bar. Pages call the API with JSON and keep the session token in the browser.
+
+\paragraph{API.} \texttt{backend/app/main.py} defines the endpoints. The recommendation endpoint loads the user's profile, recent runs, and the candidate routes within their travel radius from the database, fetches conditions for the planned run time from \texttt{conditions.py}, and passes plain data objects to the scoring package. \texttt{models.py} defines the database tables (users, check-ins, routes, runs, recommendations, injuries, and clubs), \texttt{auth.py} handles password hashing and login tokens, and \texttt{directions.py} requests turn cues from OSRM.
+
+\paragraph{Scoring package.} \texttt{backend/app/scoring/} is the core of the project and deliberately has no web or database dependencies. \texttt{engine.py} defines the input data classes, the readiness function, the per-route scoring function, the hard-limit filters, and the diversification step described in Section~\ref{sec:methods}. All weights are named constants at the top of the file, with comments recording why each was changed after testing. \texttt{difficulty.py} grades each route as easy, moderate, or hard from its distance and climb; \texttt{personalization.py} builds the taste, recovery, and rhythm profiles from a runner's history; \texttt{converters.py} turns database rows into scoring inputs; \texttt{route\_combiner.py} chains nearby routes for long targets; \texttt{fallbacks.py} handles areas with too few routes; and \texttt{group\_picks.py} combines members' scores for running together. Keeping this package independent makes it possible to test the model with \texttt{scripts/test\_scoring.py} and to replay study check-ins without running the app. A developer extending Pathos can change the model here without touching the API.
+
+\paragraph{Offline scripts.} \texttt{backend/scripts/} contains one script per data step, including generating trail, road, and park routes from OpenStreetMap; computing elevation, traffic, turns, scenery, shade, and shape measures; hiding messy or duplicate routes; and naming routes. The README lists the order in which to run them. Most have a dry-run mode that reports what they would change. This keeps slow, network-heavy data work out of the request path, so a recommendation needs only database queries and arithmetic.
+
+\end{document}
