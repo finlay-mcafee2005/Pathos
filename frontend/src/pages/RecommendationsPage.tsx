@@ -221,10 +221,10 @@ function condStats(c: Conditions) {
   const out: { label: string; value: string; unit?: string; tone: string; icon: string }[] = [];
   const feels = c.feels_like_f ?? c.temp_f;
   if (feels != null) out.push({ label: "Feels like", value: String(Math.round(feels)), unit: "°F", tone: tempTone(feels), icon: "temp" });
-  if (c.us_aqi != null) out.push({ label: `Air · ${aqiLabel(c.us_aqi).toLowerCase()}`, value: String(Math.round(c.us_aqi)), tone: aqiTone(c.us_aqi), icon: "air" });
+  if (c.us_aqi != null) out.push({ label: `Air ${aqiLabel(c.us_aqi).toLowerCase()}`, value: String(Math.round(c.us_aqi)), tone: aqiTone(c.us_aqi), icon: "air" });
   // UV only while the sun is up (a 0 after dark tells them nothing)
   if (c.uv_index != null && Math.round(c.uv_index) >= 1)
-    out.push({ label: `UV · ${uvLevel(c.uv_index).toLowerCase()}`, value: String(Math.round(c.uv_index)), tone: c.uv_index >= 6 ? WARM : TONE, icon: "uv" });
+    out.push({ label: `UV ${uvLevel(c.uv_index).toLowerCase()}`, value: String(Math.round(c.uv_index)), tone: c.uv_index >= 6 ? WARM : TONE, icon: "uv" });
   if (c.wind_mph != null && c.wind_mph >= 12)
     out.push({ label: "Wind", value: String(Math.round(c.wind_mph)), unit: "mph", tone: c.wind_mph >= 20 ? WARM : TONE, icon: "wind" });
   // chance of rain while they're out (start to finish), always shown so "0%" reads as good news
@@ -856,7 +856,7 @@ function RecommendationsPage() {
               ? `Tomorrow ${base}`
               : `This ${base}`;
         const nowFeels = conditions.now_feels_like_f ?? conditions.now_temp_f;
-        const until = conditions.run_ends ? formatClockTime(conditions.run_ends) : "";
+        const until = conditions.run_ends ? formatClockTime(conditions.run_ends).replace(":00 ", " ") : "";
         return (
           <section className="conditions">
             <div className="conditions-head">
