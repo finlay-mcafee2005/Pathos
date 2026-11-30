@@ -172,6 +172,9 @@ type Conditions = {
   wind_mph: number | null;
   us_aqi: number | null;
   rain_last_48h_mm: number;
+  rain_chance_pct?: number | null;   // highest chance of rain from the start of the run to the finish
+  rain_expected_mm?: number;         // rain forecast to fall during the run
+  run_ends?: string | null;          // local ISO time the run should finish
   sunset: string | null;
   minutes_until_sunset: number | null;
   is_tomorrow?: boolean;
@@ -224,8 +227,12 @@ function condStats(c: Conditions) {
     out.push({ label: `UV · ${uvLevel(c.uv_index).toLowerCase()}`, value: String(Math.round(c.uv_index)), tone: c.uv_index >= 6 ? WARM : TONE, icon: "uv" });
   if (c.wind_mph != null && c.wind_mph >= 12)
     out.push({ label: "Wind", value: String(Math.round(c.wind_mph)), unit: "mph", tone: c.wind_mph >= 20 ? WARM : TONE, icon: "wind" });
+  // chance of rain while they're out (start to finish), always shown so "0%" reads as good news
+  if (c.rain_chance_pct != null)
+    out.push({ label: c.rain_expected_mm && c.rain_expected_mm >= 0.5 ? `Rain · ${c.rain_expected_mm} mm` : "Rain chance",
+               value: String(c.rain_chance_pct), unit: "%", tone: c.rain_chance_pct >= 60 ? BAD : c.rain_chance_pct >= 30 ? WARM : TONE, icon: "rain" });
   if (c.rain_last_48h_mm >= 1)
-    out.push({ label: "Rain, 2 days", value: String(c.rain_last_48h_mm), unit: "mm", tone: c.rain_last_48h_mm >= 5 ? WARM : TONE, icon: "rain" });
+    out.push({ label: "Rain, past 2 days", value: String(c.rain_last_48h_mm), unit: "mm", tone: c.rain_last_48h_mm >= 5 ? WARM : TONE, icon: "rain" });
   if (c.sunset) {
     const t = formatClockTime(c.sunset);
     out.push({ label: "Sunset", value: t.slice(0, -3), unit: t.slice(-2), tone: c.minutes_until_sunset != null && c.minutes_until_sunset < 75 ? WARM : TONE, icon: "sunset" });
@@ -260,6 +267,8 @@ function conditionsVerdict(c: Conditions): string {
   else if (feels != null && feels >= 85) notes.push("it's hot");
   else if (c.heat_cut_pct) notes.push("it's warm");
   if (c.us_aqi != null && c.us_aqi > 100) notes.push("the air is hazy");
+  if (c.rain_chance_pct != null && c.rain_chance_pct >= 60) notes.push("rain is likely during your run");
+  else if (c.rain_chance_pct != null && c.rain_chance_pct >= 30) notes.push("there's a chance of rain during your run");
   if (c.rain_last_48h_mm >= 5) notes.push("trails may be muddy");
   if (c.minutes_until_sunset != null && c.minutes_until_sunset < 75) notes.push("daylight is running short");
   if (c.wind_mph != null && c.wind_mph >= 20) notes.push("it's windy");
@@ -847,11 +856,12 @@ function RecommendationsPage() {
               ? `Tomorrow ${base}`
               : `This ${base}`;
         const nowFeels = conditions.now_feels_like_f ?? conditions.now_temp_f;
+        const until = conditions.run_ends ? formatClockTime(conditions.run_ends) : "";
         return (
           <section className="conditions">
             <div className="conditions-head">
               <span className="conditions-when">
-                {when} {recommendations[0]?.origin_source === "chosen" ? "near your start" : "near home"}
+                {when}{until && ` – ${until}`} {recommendations[0]?.origin_source === "chosen" ? "near your start" : "near home"}
                 {/* "right now" only when it's noticeably different from the run's time */}
                 {conditions.run_time !== "now" && nowFeels != null
                   && Math.abs(nowFeels - (conditions.feels_like_f ?? conditions.temp_f ?? nowFeels)) >= 3 && (

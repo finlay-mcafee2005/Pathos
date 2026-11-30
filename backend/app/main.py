@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 # total climb from the check-in slider ("200_900", "500_max"), or an old bucket name
 CLIMB_RANGE_PATTERN = r"^(under300|300_700|700_1200|over1200|\d{1,5}_(\d{1,5}|max))$"
 from app.geocoding import geocode_address, geocode_la
-from app.conditions import fetch_conditions, weather_urls, remember_weather, parse_conditions
+from app.conditions import fetch_conditions, weather_urls, remember_weather, parse_conditions, run_minutes_estimate
 from app.directions import directions_for, walk_path, to_start
 from app.activity_import import parse_activity, match_route, ImportProblem
 import base64
@@ -326,7 +326,10 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
     user_profile.home_lat, user_profile.home_lon = origin_lat, origin_lon   # closeness = from where they are
     daily_checkin = build_daily_checkin(checkin)
     daily_checkin.conditions = fetch_conditions(origin_lat, origin_lon, checkin.run_time or "now",
-                                                getattr(checkin, "run_at", None))
+                                                getattr(checkin, "run_at", None),
+                                                run_minutes_estimate(checkin.planned_distance_km,
+                                                                     checkin.available_minutes,
+                                                                     user.usual_pace_min_km))
     recent_runs = build_recent_runs(session, user_id, checkin)
     candidates = build_route_candidates(routes)
 
@@ -1455,7 +1458,9 @@ def get_conditions(user_id: UUID, lat: Optional[float] = None, lon: Optional[flo
     ).first()
     run_time = (checkin.run_time if checkin else None) or "now"
     lat, lon = weather_spot(user, checkin, lat, lon)
-    cond = fetch_conditions(lat, lon, run_time, checkin.run_at if checkin else None)
+    cond = fetch_conditions(lat, lon, run_time, checkin.run_at if checkin else None,
+                            run_minutes_estimate(checkin.planned_distance_km, checkin.available_minutes,
+                                                 user.usual_pace_min_km) if checkin else None)
     if not cond:
         if lat is None:
             return None
@@ -1504,7 +1509,10 @@ def post_conditions(user_id: UUID, payload: BrowserWeather, lat: Optional[float]
         raise HTTPException(status_code=422, detail="That weather isn't for your area.")
     remember_weather(lat, lon, f, payload.air)
     cond = parse_conditions(f, payload.air, (checkin.run_time if checkin else None) or "now",
-                            run_at=checkin.run_at if checkin else None)
+                            run_at=checkin.run_at if checkin else None,
+                            duration_min=run_minutes_estimate(checkin.planned_distance_km,
+                                                              checkin.available_minutes,
+                                                              user.usual_pace_min_km) if checkin else None)
     if not cond:
         return None
     cut, _ = heat_distance_factor(cond)

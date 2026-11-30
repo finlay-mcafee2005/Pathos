@@ -41,6 +41,9 @@ class Conditions:
     wind_mph: Optional[float] = None
     us_aqi: Optional[float] = None
     rain_last_48h_mm: float = 0.0
+    rain_chance_pct: Optional[int] = None    # highest chance of rain while they're out (forecast)
+    rain_expected_mm: float = 0.0            # rain forecast to fall while they're out
+    run_ends: Optional[str] = None           # local ISO time the run should finish (the forecast covers start..end)
     sunset: Optional[str] = None             # local ISO time
     minutes_until_sunset: Optional[float] = None   # from the start of the run; negative = already dark
     is_tomorrow: bool = False                # the run time has passed today, so this is tomorrow's forecast
@@ -122,9 +125,15 @@ def _value_at(hourly: dict, key: str, iso: str):
         return None
 
 
+DEFAULT_RUN_MIN = 60          # how long we assume they're out when we can't tell
+
+
 def parse_conditions(forecast: dict, air: Optional[dict], run_time: str,
-                     local_now: Optional[datetime] = None, run_at: Optional[str] = None) -> Optional[Conditions]:
-    """Pure function (no network) so it can be tested with saved responses."""
+                     local_now: Optional[datetime] = None, run_at: Optional[str] = None,
+                     duration_min: Optional[float] = None) -> Optional[Conditions]:
+    """Pure function (no network) so it can be tested with saved responses.
+    duration_min: how long the run should take, so the rain forecast covers the whole
+    run (start to finish), not just the hour they start."""
     if not forecast or "hourly" not in forecast:
         return None
     now = local_now or _local_now(forecast.get("utc_offset_seconds", 0))
@@ -154,6 +163,24 @@ def parse_conditions(forecast: dict, air: Optional[dict], run_time: str,
         if start <= moment <= min(t, now) and mm:
             total += mm
     cond.rain_last_48h_mm = round(total, 1)
+
+    # rain forecast for the run itself: every hour from the start to the finish
+    run_start = now if (run_time or "now") == "now" else t
+    run_end = run_start + timedelta(minutes=max(15, duration_min or DEFAULT_RUN_MIN))
+    cond.run_ends = run_end.strftime("%Y-%m-%dT%H:%M")
+    first_hour = run_start.replace(minute=0, second=0, microsecond=0)
+    chances, expected = [], 0.0
+    for ts, pct, mm in zip(hourly.get("time", []),
+                           hourly.get("precipitation_probability", []) or [None] * len(hourly.get("time", [])),
+                           hourly.get("precipitation", []) or [None] * len(hourly.get("time", []))):
+        moment = datetime.fromisoformat(ts)
+        if first_hour <= moment < run_end:
+            if pct is not None:
+                chances.append(pct)
+            if mm:
+                expected += mm
+    cond.rain_chance_pct = round(max(chances)) if chances else None
+    cond.rain_expected_mm = round(expected, 1)
 
     # sunset on the day of the run
     daily = forecast.get("daily", {})
@@ -225,7 +252,8 @@ def weather_urls(lat: float, lon: float) -> tuple:
     forecast = f"{FORECAST_URL}?" + urllib.parse.urlencode({
         "latitude": lat,
         "longitude": lon,
-        "hourly": "temperature_2m,apparent_temperature,uv_index,wind_speed_10m,precipitation",
+        "hourly": "temperature_2m,apparent_temperature,uv_index,wind_speed_10m,precipitation,"
+                  "precipitation_probability",
         "daily": "sunset",
         "past_days": 2,
         "forecast_days": 2,
@@ -245,6 +273,17 @@ def weather_urls(lat: float, lon: float) -> tuple:
     return forecast, air
 
 
+def run_minutes_estimate(planned_km: Optional[float], available_min: Optional[float],
+                         pace_min_km: Optional[float]) -> Optional[float]:
+    """How long they'll be out: the time they said they have, else their planned
+    distance at their usual pace (6.5 min/km if we don't know it), else None."""
+    if available_min:
+        return available_min
+    if planned_km:
+        return planned_km * (pace_min_km or 6.5)
+    return None
+
+
 def remember_weather(lat: float, lon: float, forecast: dict, air: Optional[dict]) -> None:
     """Weather the runner's browser fetched (when the server couldn't reach Open-Meteo):
     keep it so the server's own lookups for this spot use it too."""
@@ -256,7 +295,7 @@ def remember_weather(lat: float, lon: float, forecast: dict, air: Optional[dict]
 
 
 def fetch_conditions(lat: Optional[float], lon: Optional[float], run_time: str = "now",
-                     run_at: Optional[str] = None) -> Optional[Conditions]:
+                     run_at: Optional[str] = None, duration_min: Optional[float] = None) -> Optional[Conditions]:
     if lat is None or lon is None:
         return None
     f_url, a_url = weather_urls(lat, lon)
@@ -264,4 +303,4 @@ def fetch_conditions(lat: Optional[float], lon: Optional[float], run_time: str =
     if not forecast:
         return None
     air = _get_json(a_url, {})
-    return parse_conditions(forecast, air, run_time, run_at=run_at)
+    return parse_conditions(forecast, air, run_time, run_at=run_at, duration_min=duration_min)

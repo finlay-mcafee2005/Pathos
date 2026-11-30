@@ -1095,10 +1095,13 @@ def score_route(
             add("air", pts,
                 f"Air quality is poor (AQI {aqi:.0f}), so keep it short and easy" if pts <= -3 else None)
 
-        rain = getattr(cond, "rain_last_48h_mm", 0) or 0
-        if rain >= RAIN_MUDDY_MM and surface in ("trail", "mixed"):
+        rain = (getattr(cond, "rain_last_48h_mm", 0) or 0) + (getattr(cond, "rain_expected_mm", 0) or 0)
+        rain_coming = (getattr(cond, "rain_expected_mm", 0) or 0) >= 1 \
+            or (getattr(cond, "rain_chance_pct", None) or 0) >= 60
+        if (rain >= RAIN_MUDDY_MM or rain_coming) and surface in ("trail", "mixed"):
             add("mud", -W_MUD * (1.0 if surface == "trail" else 0.5),
-                "It rained recently, so trails may be muddy and slick")
+                "Rain is likely during your run, so trails may get muddy and slick" if rain_coming
+                else "It rained recently, so trails may be muddy and slick")
         # roads too: a steep descent on wet pavement is slick (RJ's hill route after rain)
         steep_down = (route.steepest_grade or 0) >= 0.10 or hill >= 25
         if rain >= RAIN_MUDDY_MM and surface not in ("trail", "mixed") and steep_down:
@@ -1290,15 +1293,21 @@ def route_family(name: str) -> str:
 
 # Distance is a band, not just a score: routes far from the target only show
 # up when there aren't enough within it. (Inferred targets get a wider band.)
-DISTANCE_BAND_EXPLICIT = (0.75, 1.30)
+# A distance they typed is a hard limit (round 3 testers got 5 mi picks for a 10 mi
+# plan): the band matches the "match" tolerance and loosens only a little.
+DISTANCE_BAND_EXPLICIT = (1 - DIST_TOL_UNDER, 1 + DIST_TOL_OVER)    # 0.88 .. 1.18
 DISTANCE_BAND_INFERRED = (0.60, 1.50)
+WIDEN_EXPLICIT = (1.0, 1.08)          # at most ~0.81 .. 1.27 of the plan
+WIDEN_INFERRED = (1.0, 1.25, 1.6)
 
 
 def in_distance_band(scored: List[ScoredRoute], top_n: int) -> List[ScoredRoute]:
     def ok(s, band):
         lo, hi = band
         return s.target_km <= 0 or lo * s.target_km <= s.effective_distance_km <= hi * s.target_km
-    for widen in (1.0, 1.25, 1.6):   # loosen step by step if the area is thin
+    explicit = any(s.target_explicit for s in scored)
+    kept: List[ScoredRoute] = []
+    for widen in (WIDEN_EXPLICIT if explicit else WIDEN_INFERRED):   # loosen step by step if the area is thin
         kept = []
         for s in scored:
             lo, hi = DISTANCE_BAND_EXPLICIT if s.target_explicit else DISTANCE_BAND_INFERRED
@@ -1306,7 +1315,13 @@ def in_distance_band(scored: List[ScoredRoute], top_n: int) -> List[ScoredRoute]
                 kept.append(s)
         if len(kept) >= top_n:
             return kept
-    return scored
+    if not explicit:
+        return scored
+    # still not enough with a planned distance: fill with the routes CLOSEST to it,
+    # not the best-scoring ones that happen to be way off
+    inside = {id(s) for s in kept}
+    rest = sorted((s for s in scored if id(s) not in inside), key=lambda s: s.distance_error_km)
+    return kept + rest[:top_n - len(kept)]
 
 
 def diversify(scored: List[ScoredRoute], top_n: int,
