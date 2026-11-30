@@ -1,5 +1,7 @@
 import os
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 from datetime import date, timedelta, datetime
 import json
@@ -49,6 +51,27 @@ from app.scoring.fallbacks import (needs_gentler, add_gentler, GENTLE_EXTRA_KM, 
                                   drop_weak, match_pct, weak_match_note, LOW_MATCH_PCT)
 from app.scoring.engine import build_personal_context, DailyCheckin, normalize_body_part, LOWER_BODY_PARTS
 from app.scoring.groups import GroupSession, RunnerToday, match_groups, best_for_today, KM_PER_MI
+
+# network lookups (weather, walking routes to each start) run side by side on these
+# threads instead of one after another while the runner waits
+_BG = ThreadPoolExecutor(max_workers=8)
+
+
+class StepTimer:
+    """Logs how long each part of building the picks took, e.g.
+    'recommendations timing: routes 0.31s | drive 1.20s | ... | total 3.40s'."""
+    def __init__(self):
+        self.start = self.last = time.perf_counter()
+        self.steps = []
+
+    def mark(self, name: str):
+        now = time.perf_counter()
+        self.steps.append(f"{name} {now - self.last:.2f}s")
+        self.last = now
+
+    def log(self, extra: str = ""):
+        total = time.perf_counter() - self.start
+        print(f"recommendations timing: {' | '.join(self.steps)} | total {total:.2f}s {extra}".rstrip(), flush=True)
 
 # Set DATABASE_URL on Railway; falls back to the local Docker database.
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://postgres:devpassword@localhost:5432/run_recommender")
@@ -282,6 +305,13 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
         origin_lat, origin_lon = (lat, lon) if use_here else (user.latitude, user.longitude)
         origin_source = "current" if use_here else "home"
 
+    timer = StepTimer()
+    # weather doesn't depend on the routes: fetch it while the routes load
+    weather_job = _BG.submit(fetch_conditions, origin_lat, origin_lon, checkin.run_time or "now",
+                             getattr(checkin, "run_at", None),
+                             run_minutes_estimate(checkin.planned_distance_km, checkin.available_minutes,
+                                                  user.usual_pace_min_km))
+
     routes_query = text("""
         SELECT id FROM route
         WHERE NOT COALESCE(hidden, FALSE) AND ST_DWithin(
@@ -301,6 +331,7 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
     nearby_ids = [row[0] for row in nearby_route_ids]
 
     routes = load_routes(session, nearby_ids)
+    timer.mark(f"routes({len(routes)})")
     routes = [r for r in routes if str(r.id) not in excluded]
 
     # the drive limit is a hard rule: keep only routes whose start (or parking spot) is
@@ -309,6 +340,7 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
     if drive_limit and routes:
         drive_min_by_id = route_drive_minutes((origin_lat, origin_lon), routes)
         routes = [r for r in routes if drive_min_by_id[str(r.id)] <= drive_limit]
+        timer.mark("drive_times")
 
     # Travel limit is a hard rule. If fewer than 3 routes start inside it, add the
     # closest ones (any distance away) so there are always 3 picks to compare.
@@ -325,15 +357,13 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
     user_profile = build_user_profile(session, user)
     user_profile.home_lat, user_profile.home_lon = origin_lat, origin_lon   # closeness = from where they are
     daily_checkin = build_daily_checkin(checkin)
-    daily_checkin.conditions = fetch_conditions(origin_lat, origin_lon, checkin.run_time or "now",
-                                                getattr(checkin, "run_at", None),
-                                                run_minutes_estimate(checkin.planned_distance_km,
-                                                                     checkin.available_minutes,
-                                                                     user.usual_pace_min_km))
+    daily_checkin.conditions = weather_job.result()
+    timer.mark("weather_wait")
     recent_runs = build_recent_runs(session, user_id, checkin)
     candidates = build_route_candidates(routes)
 
     results = recommend(user_profile, daily_checkin, recent_runs, candidates)
+    timer.mark("score")
 
     route_by_id = {str(route.id): route for route in routes}
     real_route_ids = set(route_by_id)
@@ -382,6 +412,7 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
             fill = [e for e in fill if not any(looks_alike(e, r) for r in results)] or fill
             results = results + fill[:3 - len(results)]
 
+    timer.mark("combine_fill")
     rough_today = readiness(user_profile, daily_checkin, recent_runs) < 0.45
 
     # log exactly what was shown for this check-in (a refresh replaces it)
@@ -429,7 +460,10 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
                                             / max(0.1, r.effective_distance_km)))
         paths.append(line)
 
-    approaches = [approach_fields((origin_lat, origin_lon), r) for r in results]
+    timer.mark("save_paths")
+    # the walking route to each pick's start: all three at once, not one after another
+    approaches = list(_BG.map(lambda r: approach_fields((origin_lat, origin_lon), r), results))
+    timer.mark("approach")
     # run from where they are: the engine estimated the streets to the start (straight line
     # x 1.3); now the real way there is known, use it for the distance, time and wording, so
     # the card matches the map and the elevation chart
@@ -463,6 +497,7 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
                         if pts else None)
 
     # drive time to each pick (drive-to picks only), and a note on any that ended up past the limit
+    timer.mark("profiles")
     pick_drive_min = [None] * len(results)
     to_drive = [i for i, r in enumerate(results)
                 if not (getattr(r, "approach_km", 0) or 0) > 0 and r.route.start_lat is not None]
@@ -549,6 +584,8 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
         }
         for i, r in enumerate(results)
     ]
+    timer.mark("respond")
+    timer.log(f"(drive limit {drive_limit or 'none'})")
     return unique_titles(response)
 
 

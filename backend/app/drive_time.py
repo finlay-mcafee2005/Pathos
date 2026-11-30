@@ -20,7 +20,7 @@ from typing import Dict, List, Optional, Tuple
 OSRM_CAR_URL = os.environ.get("OSRM_CAR_URL", "https://routing.openstreetmap.de/routed-car").rstrip("/")
 USER_AGENT = "Pathos/1.0 (student running-route project)"
 TIMEOUT_S = 6
-CHUNK = 25                  # destinations per request (public servers cap table size)
+CHUNK = 90                  # destinations per request (OSRM's default table cap is 100 points)
 TRAFFIC_FACTOR = 1.25       # OSRM assumes empty roads
 PARK_MIN = 3                # finding a spot and getting out of the car
 # fallback when OSRM is down: streets run ~1.4x the straight line, ~30 km/h average
@@ -83,7 +83,7 @@ def drive_minutes(origin: Point, dests: List[Point]) -> List[float]:
     keys = list(todo)
     chunks = [keys[i:i + CHUNK] for i in range(0, len(keys), CHUNK)]
     if chunks:
-        with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
+        with ThreadPoolExecutor(max_workers=min(6, len(chunks))) as pool:
             results = list(pool.map(lambda ks: _table(origin, list(ks)), chunks))
         for ks, secs in zip(chunks, results):
             for j, k in enumerate(ks):

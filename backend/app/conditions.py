@@ -13,6 +13,7 @@ import json
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, asdict
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -299,8 +300,10 @@ def fetch_conditions(lat: Optional[float], lon: Optional[float], run_time: str =
     if lat is None or lon is None:
         return None
     f_url, a_url = weather_urls(lat, lon)
-    forecast = _get_json(f_url, {})
+    # forecast and air quality side by side (each can take a few seconds)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_job, a_job = pool.submit(_get_json, f_url, {}), pool.submit(_get_json, a_url, {})
+        forecast, air = f_job.result(), a_job.result()
     if not forecast:
         return None
-    air = _get_json(a_url, {})
     return parse_conditions(forecast, air, run_time, run_at=run_at, duration_min=duration_min)
