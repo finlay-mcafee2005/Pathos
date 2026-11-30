@@ -264,9 +264,34 @@ def path_cells(route) -> Optional[frozenset]:
     return frozenset(cells)
 
 
+_geo_cache: dict = {}    # route id -> (the coords list it was worked out from, facts)
+
+
+def _route_geo(r):
+    """(is_loop, (start_lat, start_lon), reach_km, cells) for a route. Real routes are
+    cached until their line is re-read; combined routes (made per request) aren't."""
+    if hasattr(r, "coords"):
+        loop = is_loop_route(r)
+        return loop, route_start(r), (route_reach(r) or None) if loop else None, path_cells(r)
+    from app.scoring.route_combiner import get_route_coords
+    coords = get_route_coords(r)
+    key = str(r.id)
+    hit = _geo_cache.get(key)
+    if hit is not None and hit[0] is coords:
+        return hit[1]
+    loop = is_loop_route(r)
+    geo = (loop, route_start(r), (route_reach(r) or None) if loop else None, path_cells(r))
+    _geo_cache[key] = (coords, geo)
+    return geo
+
+
 def build_route_candidates(routes: List[Route]) -> List[RouteCandidate]:
-    return [
-        RouteCandidate(
+    return [_candidate(r, _route_geo(r)) for r in routes]
+
+
+def _candidate(r, geo) -> RouteCandidate:
+    is_loop, start, reach, cells = geo
+    return RouteCandidate(
             id=str(r.id),
             name=getattr(r, "nickname", None) or r.name,
             distance_km=r.distance_km,
@@ -274,9 +299,9 @@ def build_route_candidates(routes: List[Route]) -> List[RouteCandidate]:
             difficulty=r.difficulty,
             surface_type=getattr(r, "surface_type", None) or "unknown",
             scenic=r.scenic,
-            is_loop=is_loop_route(r),
-            start_lat=route_start(r)[0],
-            start_lon=route_start(r)[1],
+            is_loop=is_loop,
+            start_lat=start[0],
+            start_lon=start[1],
             shade=getattr(r, "shade_pct", None),
             scenic_pct=getattr(r, "scenic_pct", None),
             busy_pct=getattr(r, "busy_pct", None),
@@ -284,15 +309,13 @@ def build_route_candidates(routes: List[Route]) -> List[RouteCandidate]:
             downtown_pct=getattr(r, "downtown_pct", None),
             turns_per_km=getattr(r, "turns_per_km", None),
             stem_km=getattr(r, "stem_km", None),
-            reach_km=(route_reach(r) or None) if is_loop_route(r) else None,
+            reach_km=reach,
             steepest_grade=getattr(r, "steepest_grade", None),
             elevation_loss_m=getattr(r, "elevation_loss_m", None),
-            cells=path_cells(r),
+            cells=cells,
             stops_per_km=getattr(r, "stops_per_km", None),
             intersections_per_km=getattr(r, "intersections_per_km", None),
             unsafe_crossings=getattr(r, "unsafe_crossings", None),
             jogs=getattr(r, "jogs", None),
             near_self=getattr(r, "near_self", None),
         )
-        for r in routes
-    ]

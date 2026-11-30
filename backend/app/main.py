@@ -338,7 +338,7 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
     # within that many minutes by car
     drive_min_by_id: dict = {}
     if drive_limit and routes:
-        drive_min_by_id = route_drive_minutes((origin_lat, origin_lon), routes)
+        drive_min_by_id = route_drive_minutes((origin_lat, origin_lon), routes, drive_limit)
         routes = [r for r in routes if drive_min_by_id[str(r.id)] <= drive_limit]
         timer.mark("drive_times")
 
@@ -360,7 +360,9 @@ def get_recommendations(user_id: UUID, session: Session = Depends(get_session),
     daily_checkin.conditions = weather_job.result()
     timer.mark("weather_wait")
     recent_runs = build_recent_runs(session, user_id, checkin)
+    timer.mark("history")
     candidates = build_route_candidates(routes)
+    timer.mark("candidates")
 
     results = recommend(user_profile, daily_checkin, recent_runs, candidates)
     timer.mark("score")
@@ -771,7 +773,7 @@ def drive_target(r, route) -> tuple:
     return (r.route.start_lat, r.route.start_lon)
 
 
-def route_drive_minutes(origin, routes) -> dict:
+def route_drive_minutes(origin, routes, limit_min=None) -> dict:
     """route id -> minutes by car from origin to its parking spot (or start)."""
     targets = []
     for route in routes:
@@ -779,7 +781,7 @@ def route_drive_minutes(origin, routes) -> dict:
         if la is None or lo is None:
             la, lo = route_start(route)
         targets.append((la, lo) if la is not None else origin)
-    return {str(route.id): m for route, m in zip(routes, drive_minutes(origin, targets))}
+    return {str(route.id): m for route, m in zip(routes, drive_minutes(origin, targets, limit_min))}
 
 
 def drive_notice(origin, r, radius_km, match: int, drive_min: Optional[int] = None,
@@ -817,7 +819,14 @@ def approach_fields(origin, r) -> dict:
     otherwise travel_km is how far away the start is (they get there first)."""
     if origin[0] is None or r.route.start_lat is None:
         return {"approach_km": 0, "approach_path": [], "travel_km": None}
-    path, metres = walk_path(origin, (r.route.start_lat, r.route.start_lon))
+    start = (r.route.start_lat, r.route.start_lon)
+    if not (getattr(r, "approach_km", 0) or 0) > 0:
+        # they drive there: the walking route isn't drawn, so skip the slow lookup and
+        # just say roughly how far away it is
+        return {"approach_km": 0, "approach_path": [],
+                "travel_km": round(_hav(origin[0], origin[1], start[0], start[1]) * 1.3, 2),
+                "home": [origin[0], origin[1]]}
+    path, metres = walk_path(origin, start)
     return {"approach_km": round(getattr(r, "approach_km", 0) or 0, 2),
             "approach_path": [[a, b] for a, b in path],
             "travel_km": round(metres / 1000, 2),

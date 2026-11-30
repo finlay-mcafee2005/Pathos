@@ -15,26 +15,37 @@ CELL = 0.0008           # grid for nearest lookup (~80 m)
 MAX_POINTS = 140        # points sent to the browser
 
 
+_samples_cache: dict = {}      # route id -> (when read, samples or None)
+SAMPLES_TTL_S = 6 * 3600
+
+
 def load_samples(session, ids) -> Dict[str, List[Tuple[float, float, float]]]:
-    """route id -> [(lat, lon, metres), ...]; routes without a profile are left out."""
+    """route id -> [(lat, lon, metres), ...]; routes without a profile are left out.
+    Kept in memory for a few hours, so the same routes aren't re-read on every request."""
+    import time
     from sqlalchemy import text
     ids = [str(i) for i in ids if i]
     if not ids:
         return {}
-    try:
-        rows = session.exec(text("SELECT id::text, elev_samples FROM route "
-                                 "WHERE id = ANY(CAST(:ids AS uuid[])) AND elev_samples IS NOT NULL"),
-                            params={"ids": ids}).all()
-    except Exception:            # column not added yet (script not run): no profiles
-        session.rollback()
-        return {}
-    out = {}
-    for rid, raw in rows:
+    now = time.time()
+    missing = [i for i in ids if i not in _samples_cache or now - _samples_cache[i][0] > SAMPLES_TTL_S]
+    if missing:
         try:
-            out[rid] = [(lat / 1e5, lon / 1e5, e) for lon, lat, e in json.loads(raw)]
-        except (ValueError, TypeError):
-            continue
-    return out
+            rows = session.exec(text("SELECT id::text, elev_samples FROM route "
+                                     "WHERE id = ANY(CAST(:ids AS uuid[])) AND elev_samples IS NOT NULL"),
+                                params={"ids": missing}).all()
+        except Exception:            # column not added yet (script not run): no profiles
+            session.rollback()
+            return {}
+        found = {}
+        for rid, raw in rows:
+            try:
+                found[rid] = [(lat / 1e5, lon / 1e5, e) for lon, lat, e in json.loads(raw)]
+            except (ValueError, TypeError):
+                continue
+        for i in missing:
+            _samples_cache[i] = (now, found.get(i))
+    return {i: _samples_cache[i][1] for i in ids if _samples_cache.get(i) and _samples_cache[i][1]}
 
 
 def _km(a, b) -> float:

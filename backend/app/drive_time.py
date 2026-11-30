@@ -19,7 +19,7 @@ from typing import Dict, List, Optional, Tuple
 
 OSRM_CAR_URL = os.environ.get("OSRM_CAR_URL", "https://routing.openstreetmap.de/routed-car").rstrip("/")
 USER_AGENT = "Pathos/1.0 (student running-route project)"
-TIMEOUT_S = 6
+TIMEOUT_S = 4
 CHUNK = 90                  # destinations per request (OSRM's default table cap is 100 points)
 TRAFFIC_FACTOR = 1.25       # OSRM assumes empty roads
 PARK_MIN = 3                # finding a spot and getting out of the car
@@ -27,7 +27,12 @@ PARK_MIN = 3                # finding a spot and getting out of the car
 FALLBACK_ROAD_FACTOR = 1.4
 FALLBACK_KMH = 30.0
 CACHE_TTL_S = 6 * 3600
+ESTIMATE_TTL_S = 15 * 60    # a fallback estimate is reused for a while instead of asking again
 _cache: Dict[Tuple, Tuple[float, float]] = {}
+_est_cache: Dict[Tuple, Tuple[float, float]] = {}
+# clear-cut cases need no lookup: this close is inside any limit we offer, this far is outside
+SURE_IN_KMH = 18            # straight-line km/h even slow city driving beats
+SURE_OUT_KMH = 75           # straight-line km/h no LA drive (with parking) beats
 
 Point = Tuple[float, float]   # (lat, lon)
 
@@ -66,32 +71,44 @@ def _table(origin: Point, dests: List[Point]) -> Optional[List[Optional[float]]]
         return None
 
 
-def drive_minutes(origin: Point, dests: List[Point]) -> List[float]:
+def drive_minutes(origin: Point, dests: List[Point], limit_min: Optional[float] = None) -> List[float]:
     """Minutes to drive from origin to each dest (traffic and parking included).
-    Unreachable or failed lookups fall back to the road-distance estimate."""
+    Unreachable or failed lookups fall back to the road-distance estimate.
+    limit_min (a drive limit): skip the lookup for starts that are clearly inside or clearly
+    outside it, so the public routing server is asked about far fewer places."""
     now = time.time()
     okey = _key(origin)
     out: List[Optional[float]] = [None] * len(dests)
     todo: Dict[Tuple[float, float], List[int]] = {}
     for i, d in enumerate(dests):
-        hit = _cache.get((okey, _key(d)))
+        k = _key(d)
+        hit = _cache.get((okey, k))
+        est = _est_cache.get((okey, k))
         if hit and now - hit[0] < CACHE_TTL_S:
             out[i] = hit[1]
+        elif est and now - est[0] < ESTIMATE_TTL_S:
+            out[i] = est[1]
+        elif limit_min and _km(origin, d) / SURE_IN_KMH * 60 + PARK_MIN <= limit_min:
+            out[i] = estimate_minutes(origin, d)          # clearly inside
+        elif limit_min and _km(origin, d) / SURE_OUT_KMH * 60 + PARK_MIN > limit_min:
+            out[i] = max(limit_min + 1, estimate_minutes(origin, d))   # clearly outside
         else:
-            todo.setdefault(_key(d), []).append(i)
+            todo.setdefault(k, []).append(i)
 
     keys = list(todo)
     chunks = [keys[i:i + CHUNK] for i in range(0, len(keys), CHUNK)]
     if chunks:
-        with ThreadPoolExecutor(max_workers=min(6, len(chunks))) as pool:
+        # a few at a time: the public server answers "429 Too Many Requests" to a burst
+        with ThreadPoolExecutor(max_workers=min(2, len(chunks))) as pool:
             results = list(pool.map(lambda ks: _table(origin, list(ks)), chunks))
         for ks, secs in zip(chunks, results):
             for j, k in enumerate(ks):
                 if secs is None or secs[j] is None:
                     mins = estimate_minutes(origin, k)
+                    _est_cache[(okey, k)] = (now, mins)  # don't ask again for a while
                 else:
                     mins = secs[j] / 60 * TRAFFIC_FACTOR + PARK_MIN
-                    _cache[(okey, k)] = (now, mins)     # only cache real answers
+                    _cache[(okey, k)] = (now, mins)
                 for i in todo[k]:
                     out[i] = mins
     return [m if m is not None else estimate_minutes(origin, d) for m, d in zip(out, dests)]
