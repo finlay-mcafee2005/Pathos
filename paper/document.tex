@@ -391,7 +391,7 @@ Figure~\ref{fig:fit} shows that each round of revisions shifted where the model 
 
 Participants found Pathos highly usable. The mean SUS score was 87.0, and all twenty-one participants scored above the benchmark of 68 \cite{lewis2018}. Ease of use was the highest-rated statement. The lowest-rated positive statement concerned willingness to use the system frequently, a result the interviews help explain. Many participants said they would use Pathos regularly only if it imported their runs automatically from a GPS watch or a service such as Strava or Garmin, since they would seldom log runs by hand. Such syncing would also supply the training history on which the readiness score and personalization depend.
 
-The interviews were similarly favorable. Nineteen of twenty-one participants said the picks reflected how they felt that day, the same number said they would use the app regularly, and seventeen said it improved on how they usually find routes. The most frequent criticism, raised by thirteen participants, concerned route shape, specifically laps, dead-end branches, and excessive turns. Although shape improved after every round, it remained the most persistent issue throughout the study. Twelve participants also said that ratings from other runners would increase their trust in an unfamiliar route.
+The interviews were similarly favorable. Nineteen of twenty-one participants said the picks reflected how they felt that day, and seventeen said it improved on how they usually find routes. Nineteen also said they would likely use the app regularly, several on the condition that it synchronized their runs automatically. The most frequent criticism, raised by thirteen participants, concerned route shape, specifically laps, dead-end branches, and excessive turns. Although shape improved after every round, it remained the most persistent issue throughout the study. Twelve participants also said that ratings from other runners would increase their trust in an unfamiliar route.
 
 \subsection{Limitations}
 
@@ -442,7 +442,7 @@ Thank you to Professor Hector Camarillo Abad for his guidance throughout this pr
 
 All code, the route catalog, and the anonymized study data are in the GitHub repository \url{https://github.com/finlay-mcafee2005/Pathos}. The deployed app is at \url{https://pathosrun.com}.
 
-\paragraph{Requirements.} Python 3.10 or newer, Node.js 20 or newer with npm, Git, and Docker. Python package versions are specified in \texttt{backend/requirements.txt}, and \texttt{backend/requirements.lock} records the exact versions used during the study. JavaScript versions are locked in \texttt{frontend/package-lock.json}. The database runs in the \texttt{postgis/postgis:16-3.4} Docker image, and turn-by-turn directions optionally use the \texttt{osrm/osrm-backend:v5.27.1} image.
+\paragraph{Requirements.} Python 3.9 or newer, Node.js 20 or newer with npm, Git, and Docker. Python package versions are specified in \texttt{backend/requirements.txt}, and \texttt{backend/requirements.lock} records the exact versions used during the study. JavaScript versions are locked in \texttt{frontend/package-lock.json}. The database runs in the \texttt{postgis/postgis:16-3.4} Docker image, and turn-by-turn directions optionally use the \texttt{osrm/osrm-backend:v5.27.1} image.
 
 \paragraph{1. Clone the repository and start the database.}
 \begin{verbatim}

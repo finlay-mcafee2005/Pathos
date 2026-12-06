@@ -76,7 +76,7 @@ frontend/
 
 ## Running it locally
 
-**Requirements:** Python 3.10+, Node.js 20+ with npm, Git and Docker. Python package versions are specified in `backend/requirements.txt`, and `backend/requirements.lock` records the exact versions used during the user study (install it with `pip install -r requirements.lock` for an identical setup). JavaScript packages are locked in `frontend/package-lock.json`.
+**Requirements:** Python 3.9+, Node.js 20+ with npm, Git and Docker. Python package versions are specified in `backend/requirements.txt`, and `backend/requirements.lock` records the exact versions used during the user study (install it with `pip install -r requirements.lock` for an identical setup). JavaScript packages are locked in `frontend/package-lock.json`.
 
 **1. Database**
 
