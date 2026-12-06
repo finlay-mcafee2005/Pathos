@@ -2,7 +2,7 @@
 Generates full-length trail runs - loops and out-and-backs from real
 trailheads - instead of relying on short OSM trail segments.
 
-Why: generate_routes_from_osm.py stores individual trail *ways* from OSM,
+Why: an earlier approach stored individual trail *ways* from OSM,
 which are short pieces of a trail network (avg ~1.7 km). Longer trail days
 then depend on out-and-backs and stitching segments together. Runners think
 in whole runs: "Eaton Canyon to the falls and back", "a 10 km loop around
@@ -29,7 +29,7 @@ Safe to re-run: only ADDS routes whose names don't exist yet. Existing
 routes, and the runs and favorites linked to them, are never touched.
 
 Run with: python3 scripts/generate_trail_routes.py
-Then:     python3 scripts/update_elevation.py   (elevation + difficulty)
+Then:     python3 scripts/update_elevation_dem.py   (elevation + difficulty)
 Requires: OSRM on localhost:5001, osmium, the LA .osm.pbf extract
 """
 
@@ -233,9 +233,9 @@ def main():
                         session.add(Route(
                             name=label,
                             distance_km=round(km, 2),          # one-way for out-and-backs
-                            elevation_gain_m=0,                # update_elevation.py fills this
+                            elevation_gain_m=0,                # update_elevation_dem.py fills this
                             surface_type=surface,
-                            difficulty=classify_difficulty(km),  # refined by update_elevation.py
+                            difficulty=classify_difficulty(km),  # refined by update_elevation_dem.py
                             scenic=True,
                             gps_path=WKTElement(to_wkt(coords), srid=4326),
                         ))

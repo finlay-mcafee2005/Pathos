@@ -122,7 +122,7 @@ class Route(SQLModel, table=True):
     distance_km: float
     elevation_gain_m: float
     elevation_loss_m: Optional[float] = None   # total descent along the stored path
-    shade_pct: Optional[float] = None          # 0..1 share of the path near tree cover (scripts/update_shade.py)
+    shade_pct: Optional[float] = None          # 0..1 share of the path near tree cover (scripts/update_shade_canopy.py)
     scenic_pct: Optional[float] = None         # 0..1 share near parks/nature/water/trees (scripts/update_scenic.py)
     busy_pct: Optional[float] = None           # 0..1 share along busy roads (scripts/update_traffic.py)
     freeway_crossings: Optional[int] = None    # times it crosses a freeway

@@ -22,7 +22,7 @@ database. Existing routes, and the runs and favorites linked to them,
 are never touched.
 
 Run with: python3 scripts/generate_road_loops.py
-Then:     python3 scripts/update_elevation.py
+Then:     python3 scripts/update_elevation_dem.py
 Requires: OSRM server running on localhost:5001
 """
 
@@ -201,9 +201,9 @@ def main():
                     session.add(Route(
                         name=label,
                         distance_km=round(km, 2),
-                        elevation_gain_m=0,          # filled in by update_elevation.py
+                        elevation_gain_m=0,          # filled in by update_elevation_dem.py
                         surface_type=surface,
-                        difficulty=classify_difficulty(km),  # refined by update_elevation.py
+                        difficulty=classify_difficulty(km),  # refined by update_elevation_dem.py
                         scenic=scenic,
                         gps_path=WKTElement(wkt, srid=4326),
                     ))

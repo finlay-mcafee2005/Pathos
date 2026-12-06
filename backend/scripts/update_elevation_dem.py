@@ -58,7 +58,7 @@ def tile_name(lon, lat):
 
 def is_loop(coords):
     (lon1, lat1), (lon2, lat2) = coords[0], coords[-1]
-    return abs(lat1 - lat2) < 0.0015 and abs(lon1 - lon2) < 0.0018   # ~150 m (same as update_elevation.py)
+    return abs(lat1 - lat2) < 0.0015 and abs(lon1 - lon2) < 0.0018   # ~150 m
 
 
 def resample(coords):

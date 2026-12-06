@@ -125,9 +125,9 @@ with Session(engine) as session:
             route = Route(
                 name=name[:100],
                 distance_km=round(length_km, 2),
-                elevation_gain_m=0,  # filled in later by update_elevation.py
+                elevation_gain_m=0,  # filled in later by update_elevation_dem.py
                 surface_type="trail",
-                difficulty=classify_difficulty(length_km),  # refined by update_elevation.py
+                difficulty=classify_difficulty(length_km),  # refined by update_elevation_dem.py
                 scenic=True,
                 gps_path=WKTElement(wkt, srid=4326),
             )

@@ -1,6 +1,6 @@
 """
 Shared OSM surface rule: is a way pavement or trail?
-Used by generate_routes_from_osm.py and generate_trail_routes.py so both
+Used by generate_trail_routes.py and extract_route_network.py so both
 pipelines agree on what counts as a trail.
 """
 

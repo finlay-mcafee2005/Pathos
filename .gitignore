@@ -20,3 +20,6 @@ backend/scripts/audit_output/
 
 # study data (participants' personal data) - never commit
 backend/scripts/study_exports/
+
+# undo backups written by the route-cleaning scripts (large, regenerated on each run)
+backend/scripts/*_backup.json

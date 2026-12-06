@@ -26,6 +26,7 @@ is excluded, as in the paper.
   match percentage, distance, climb, surface, shade, scenery and the reasons shown on the card.
 - `scenario_checkins.csv`: which exported check-in each rated scenario was. Participants with more than four check-ins refreshed or redid a scenario; the mapping uses the protocol order and each check-in's energy, sleep and soreness.
 - `compute_metrics.py`: recomputes the paper's main results table and the score-validity analysis from these files.
+- `plot_fit_heatmap.py`: redraws the paper's fit heatmap from `ratings.csv` (needs matplotlib).
 
 Some participants have more than four check-ins, because they refreshed or redid a
 scenario during the session. If a check-in's picks were refreshed, only the last set

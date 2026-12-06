@@ -141,11 +141,26 @@ Without a local server, set `OSRM_URL` to a public OSRM foot server.
 4. **Hide messy routes:** `hide_messy_routes.py`, `hide_turny_routes.py`.
 5. **Name routes:** `name_routes.py`, `fix_route_names.py`, `name_long_loops.py`, `shorten_route_names.py`, `check_route_names.py`, `fix_green_loop_names.py`.
 
-`generate_real_routes.py`, `generate_routes_from_osm.py`, `update_elevation.py`, `extract_shade_osm.py` and `update_shade.py` are earlier versions kept for reference and are not needed. Because the catalog was built and cleaned over several weeks, a rebuild gives a very similar catalog but not an identical one.
+The `*_hidden.json` files record which routes the hide scripts removed, so a hide can be undone. Because the catalog was built and cleaned over several weeks, a rebuild gives a very similar catalog but not an identical one.
+
+## Other scripts
+
+These live in `backend/scripts/` and are run from `backend/`.
+
+| Script | Purpose |
+|---|---|
+| `create_tables.py` | Creates the database tables (setup step 2) |
+| `seed_clubs.py` | Loads the local run clubs shown on the Run clubs page (start the backend once first) |
+| `test_scoring.py` | Sanity check for the scoring engine, no database needed |
+| `audit_recommendations.py` | Runs the engine on a grid of made-up runners and flags picks that look wrong |
+| `export_study_data.py` | Exports one participant's check-ins and picks, used to build `study-data/` |
+| `study_profiles.py` | Counts study participants by experience level and goal |
+| `cleanup_test_accounts.py` | Deletes practice accounts between test sessions |
+| `export_route_map.py`, `draw_route_map.py` | Draw the route coverage map used on the poster |
 
 ## Study data
 
-Anonymized data from the three rounds of user testing is in [`study-data/`](study-data). `python3 study-data/compute_metrics.py` recomputes the paper's main results table.
+Anonymized data from the three rounds of user testing is in [`study-data/`](study-data). `python3 study-data/compute_metrics.py` recomputes the paper's main results table, and `python3 study-data/plot_fit_heatmap.py study-data/ratings.csv paper/figures/fit_heatmap.pdf` redraws the fit heatmap (needs matplotlib).
 
 ## Configuration
 
@@ -205,7 +220,7 @@ These were made after round 3 and have not yet been tested with users.
 
 ## Paper
 
-The full comps paper, *Pathos: Running Routes Picked for How You Feel*, is in [`paper/`](paper) (LaTeX source and PDF).
+The full comps paper, *Pathos: Running Routes Picked for How You Feel*, is in [`paper/`](paper) (LaTeX source, figures, and PDF). The same source is also in its own repository, [Pathos-CS-Comps-Paper](https://github.com/finlay-mcafee2005/Pathos-CS-Comps-Paper).
 
 ## Status
 
