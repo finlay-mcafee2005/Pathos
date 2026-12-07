@@ -498,7 +498,8 @@ python scripts/test_scoring.py
 \paragraph{6. Study data.} The folder \texttt{study-data/} holds the anonymized data from all three test rounds. \texttt{ratings.csv} has each participant's likelihood ratings, choice, and fit answers for every scenario, \texttt{sus.csv} has the SUS responses, and \texttt{exports/} has each participant's check-ins and the picks they were shown. From the repository root, the first command below recomputes Table~\ref{tab:results} using only the Python standard library, and the second, which needs matplotlib, redraws Figure~\ref{fig:fitheat}.
 \begin{verbatim}
 python3 study-data/compute_metrics.py
-python3 study-data/plot_fit_heatmap.py \
+python3 \
+  study-data/plot_fit_heatmap.py \
   study-data/ratings.csv \
   paper/figures/fit_heatmap.pdf
 \end{verbatim}
