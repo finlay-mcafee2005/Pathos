@@ -9,6 +9,12 @@
 \setlength{\emergencystretch}{2em}
 \usepackage{multirow}
 
+% left-align the reference list and let long DOIs and URLs break cleanly
+\renewcommand*{\bibfont}{\raggedright}
+\setcounter{biburlnumpenalty}{100}
+\setcounter{biburlucpenalty}{100}
+\setcounter{biburllcpenalty}{100}
+
 % read references.bib for the bibtex data
 \bibliography{references}
 
@@ -436,6 +442,8 @@ Thank you to Professor Hector Camarillo Abad for his guidance throughout this pr
 
 \appendix
 \sloppy
+\raggedright
+\setlength{\parindent}{1em}
 
 \section{Replication Instructions}
 \label{sec:replication}
@@ -482,9 +490,18 @@ Open \texttt{http://localhost:5173}, create an account with a start address in N
 
 \paragraph{4. Optional: directions.} The OpenStreetMap data is about 1.4~GB and is not in the repository. The README's OSRM section gives the commands to download the Southern California extract from Geofabrik, clip it to the study area, and build and run an OSRM server with the foot profile on port 5001. Alternatively, set the \texttt{OSRM\_URL} environment variable to another OSRM server. The other settings, \texttt{DATABASE\_URL}, \texttt{AUTH\_SECRET}, and \texttt{FRONTEND\_ORIGINS}, are described in the README.
 
-\paragraph{5. Check the scoring model without a database.} From \texttt{backend/}, run \texttt{python scripts/test\_scoring.py}.
+\paragraph{5. Check the scoring model without a database.} From \texttt{backend/}, run
+\begin{verbatim}
+python scripts/test_scoring.py
+\end{verbatim}
 
-\paragraph{6. Study data.} The folder \texttt{study-data/} holds the anonymized data from all three test rounds. \texttt{ratings.csv} has each participant's likelihood ratings, choice, and fit answers for every scenario, \texttt{sus.csv} has the SUS responses, and \texttt{exports/} has each participant's check-ins and the picks they were shown. From the repository root, \texttt{python3 study-data/compute\_metrics.py} recomputes Table~\ref{tab:results} using only the Python standard library. With matplotlib installed, \texttt{python3 study-data/plot\_fit\_heatmap.py study-data/ratings.csv paper/figures/fit\_heatmap.pdf} redraws Figure~\ref{fig:fitheat}.
+\paragraph{6. Study data.} The folder \texttt{study-data/} holds the anonymized data from all three test rounds. \texttt{ratings.csv} has each participant's likelihood ratings, choice, and fit answers for every scenario, \texttt{sus.csv} has the SUS responses, and \texttt{exports/} has each participant's check-ins and the picks they were shown. From the repository root, the first command below recomputes Table~\ref{tab:results} using only the Python standard library, and the second, which needs matplotlib, redraws Figure~\ref{fig:fitheat}.
+\begin{verbatim}
+python3 study-data/compute_metrics.py
+python3 study-data/plot_fit_heatmap.py \
+  study-data/ratings.csv \
+  paper/figures/fit_heatmap.pdf
+\end{verbatim}
 
 \section{Code Architecture Overview}
 \label{sec:architecture}
